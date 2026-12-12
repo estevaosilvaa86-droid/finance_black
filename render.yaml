@@ -2,6 +2,7 @@ services:
   - type: web
     name: finance-black-demo
     runtime: python
+    branch: demo-stable
     plan: free
     region: virginia
     buildCommand: pip install -r requirements.txt
