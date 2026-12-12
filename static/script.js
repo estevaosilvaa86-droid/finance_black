@@ -140,7 +140,7 @@ function openModal(mod, idx) {
   const cur = status(mod, x),
     title = x.Descrição || x.Credor || x.Cartão || mod,
     dt = x.Data || x.Vencimento || '';
-  $('modal').innerHTML = `<div class="modal-card"><div class="modal-head"><div><small>${esc(mod.toUpperCase())}</small><h3 id="modal-title">${esc(title)}</h3></div><span class="status ${cur==='Pago'?'paid':'pending'}">${cur}</span></div><div class="modal-details">${x.Cartão&&x.Descrição?`<div class="modal-row"><span>Cartão</span><strong>${esc(x.Cartão)}</strong></div>`:''}${x.Categoria?`<div class="modal-row"><span>Categoria</span><strong>${esc(x.Categoria)}</strong></div>`:''}${x.Tipo?`<div class="modal-row"><span>Tipo</span><strong>${esc(x.Tipo)}</strong></div>`:''}${dt?`<div class="modal-row"><span>${x.Vencimento?'Vencimento':'Data'}</span><strong>${esc(dt)}</strong></div>`:''}${x.Pagamento?`<div class="modal-row"><span>Pagamento</span><strong>${esc(x.Pagamento)}</strong></div>`:''}<div class="modal-row"><span>Valor</span><strong class="amount">${money(x.Valor)}</strong></div></div><div class="status-switch"><button type="button" data-modal-status="Pendente" class="${cur==='Pendente'?'active pending':''}">Pendente</button><button type="button" data-modal-status="Pago" class="${cur==='Pago'?'active paid':''}">Pago</button></div><button type="button" class="modal-close" data-modal-close>Fechar</button></div>`;
+  $('modal').innerHTML = `<div class="modal-card"><div class="modal-head"><div><small>${esc(mod.toUpperCase())}</small><h3 id="modal-title">${esc(title)}</h3></div><span class="status ${cur==='Pago'?'paid':'pending'}">${esc(cur)}</span></div><div class="modal-details">${x.Cartão&&x.Descrição?`<div class="modal-row"><span>Cartão</span><strong>${esc(x.Cartão)}</strong></div>`:''}${x.Categoria?`<div class="modal-row"><span>Categoria</span><strong>${esc(x.Categoria)}</strong></div>`:''}${x.Tipo?`<div class="modal-row"><span>Tipo</span><strong>${esc(x.Tipo)}</strong></div>`:''}${dt?`<div class="modal-row"><span>${x.Vencimento?'Vencimento':'Data'}</span><strong>${esc(dt)}</strong></div>`:''}${x.Pagamento?`<div class="modal-row"><span>Pagamento</span><strong>${esc(x.Pagamento)}</strong></div>`:''}<div class="modal-row"><span>Valor</span><strong class="amount">${money(x.Valor)}</strong></div></div><div class="status-switch"><button type="button" data-modal-status="Pendente" class="${cur==='Pendente'?'active pending':''}">Pendente</button><button type="button" data-modal-status="Pago" class="${cur==='Pago'?'active paid':''}">Pago</button></div><button type="button" class="modal-close" data-modal-close>Fechar</button></div>`;
   $('modal').dataset.mod = mod;
   $('modal').dataset.idx = String(idx);
   $('modal').hidden = false;
@@ -490,12 +490,12 @@ $('loginform').onsubmit = async e => {
       body: JSON.stringify(a)
     });
     if (r.status === 401) throw Error('E-mail ou senha incorretos.');
-    if (r.status === 409 && creating) throw Error('Já existe uma conta com este e-mail.');
+    if (r.status === 422 && creating) throw Error('Confira o e-mail e use uma senha forte com pelo menos 15 caracteres.');
     if (r.status === 403 && creating) throw Error('O cadastro público está desativado.');
     if (r.status === 429) throw Error('Muitas tentativas. Aguarde e tente novamente.');
     if (!r.ok) throw Error('Não foi possível acessar. Verifique os dados e tente novamente.');
     if (creating) {
-      $('message').textContent = 'Conta criada. Clique em Entrar.';
+      $('message').textContent = 'Solicitação recebida. Tente entrar com suas credenciais.';
       return;
     }
     e.target.reset();

@@ -19,9 +19,9 @@
         <div class="auth-card"><small>ÁREA DE ACESSO</small>
           <h2>Bem-vindo</h2>
           <p>Acesse sua central financeira.</p>
-          <form id="loginform">
+          <form id="loginform" method="post" action="/api/login">
             <label>E-mail<input name="email" type="email" autocomplete="email" placeholder="seu@email.com" required></label>
-            <label>Senha<input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" placeholder="Mínimo de 6 caracteres" required></label>
+            <label>Senha<input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" placeholder="Sua senha" required></label>
             <button type="button" id="toggle-password" class="auth-toggle" aria-pressed="false">Mostrar senha</button>
             <button class="auth-primary" value="login">Entrar</button>
             <button class="auth-register" id="register" value="register" hidden>Criar conta</button>

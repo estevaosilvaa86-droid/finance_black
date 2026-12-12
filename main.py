@@ -1,21 +1,39 @@
-import os, secrets, hashlib, hmac, json
+import hashlib
+import json
+import logging
+import os
+import re
+import secrets
+from time import time
 from pathlib import Path
 from urllib.parse import urlsplit
 from datetime import datetime, timedelta, timezone
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.exc import SQLAlchemyError
 from dotenv import load_dotenv
 
 from database import initialize_database, make_engine
+from security import (
+    PasswordCapacityError, RequestSecurity, hash_password, password_is_breached, verify_password,
+)
 
 load_dotenv()
 production = os.getenv('APP_ENV', 'development').strip().lower() == 'production'
 configured_origin = os.getenv('APP_ORIGIN', '').strip().rstrip('/')
 secure = os.getenv('COOKIE_SECURE', 'false').lower() == 'true'
 registration_enabled = not production
+screen_passwords = production or os.getenv('SCREEN_PASSWORDS', 'true').lower() == 'true'
+logger = logging.getLogger('uvicorn.error')
+email_pattern = re.compile(r'[^@\s\x00]+@[^@\s\x00]+\.[^@\s\x00]+')
+session_pattern = re.compile(r'[A-Za-z0-9_-]{43}')
+session_seconds = 43200
+rate_window = 900
+
 
 if production:
     parsed_origin = urlsplit(configured_origin)
@@ -34,10 +52,31 @@ engine = make_engine(os.getenv('DATABASE_URL'))
 if production and engine.dialect.name != 'postgresql':
     raise RuntimeError('Produção exige DATABASE_URL com PostgreSQL.')
 initialize_database(engine)
-app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, debug=False)
+app.add_middleware(RequestSecurity, origin=configured_origin, secure=secure)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request, error):
+    return JSONResponse({'detail': 'Dados inválidos.'}, status_code=422)
+
+
+@app.exception_handler(PasswordCapacityError)
+async def authentication_busy(request, error):
+    logger.warning('authentication_capacity_reached')
+    return JSONResponse({'detail': 'Tente novamente em instantes.'}, status_code=503)
+
+
+@app.exception_handler(SQLAlchemyError)
+async def database_error(request, error):
+    logger.error('database_failure type=%s', type(error).__name__)
+    return JSONResponse({'detail': 'Serviço temporariamente indisponível.'}, status_code=503)
+
 
 
 class Credentials(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
     email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=6, max_length=128)
 
@@ -46,43 +85,41 @@ def digest(s):
     return hashlib.sha256(s.encode()).hexdigest()
 
 
-def password_hash(p, s):
-    return hashlib.scrypt(p.encode(), salt=bytes.fromhex(s), n=16384, r=8, p=1).hex()
+def session_key(request):
+    token = request.cookies.get('fb_session', '')
+    return digest(token) if session_pattern.fullmatch(token) else None
+
+
+def limit_attempts(scope, key, limit):
+    now = int(time())
+    window = now - now % rate_window
+    params = {'key': digest(f'{scope}:{key}'), 'window': window, 'limit': limit + 1}
+    with engine.begin() as conn:
+        conn.execute(text('DELETE FROM auth_attempts WHERE window_start < :window'), {'window': window})
+        count = conn.execute(text(
+            'INSERT INTO auth_attempts (attempt_key, window_start, attempts) '
+            'VALUES (:key, :window, 1) '
+            'ON CONFLICT (attempt_key, window_start) DO UPDATE '
+            'SET attempts=auth_attempts.attempts+1 WHERE auth_attempts.attempts < :limit '
+            'RETURNING attempts'
+        ), params).scalar_one_or_none()
+    if count is None or count > limit:
+        logger.warning('authentication_rate_limited scope=%s', scope)
+        raise HTTPException(429, 'Muitas tentativas.', headers={'Retry-After': str(window + rate_window - now)})
 
 
 def user(request):
-    token = request.cookies.get('fb_session', '')
+    key = session_key(request)
+    if key is None:
+        raise HTTPException(401, 'Faça login')
     with engine.connect() as c:
         row = c.execute(
             text('SELECT email FROM sessions WHERE token=:t AND expires>:n'),
-            {'t': digest(token), 'n': datetime.now(timezone.utc).isoformat()},
+            {'t': key, 'n': datetime.now(timezone.utc).isoformat()},
         ).first()
     if not row:
         raise HTTPException(401, 'Faça login')
     return row[0]
-
-
-@app.middleware('http')
-async def guard(request, call_next):
-    if request.method in ('POST', 'PUT', 'DELETE'):
-        origin = request.headers.get('origin')
-        allowed = configured_origin or str(request.base_url).rstrip('/')
-        if origin != allowed:
-            return Response(status_code=403)
-        try:
-            size = int(request.headers.get('content-length', '0'))
-        except ValueError:
-            return Response(status_code=400)
-        if size < 0:
-            return Response(status_code=400)
-        if size > 2000000:
-            return Response(status_code=413)
-    response = await call_next(request)
-    response.headers['Cache-Control'] = 'no-store'
-    response.headers['X-Content-Type-Options'] = 'nosniff'
-    response.headers['X-Frame-Options'] = 'DENY'
-    response.headers['Referrer-Policy'] = 'no-referrer'
-    return response
 
 
 @app.get('/api/health')
@@ -100,74 +137,96 @@ def public_config():
     return {'registration_enabled': registration_enabled}
 
 
-def create_account(a: Credentials):
+def valid_email(email):
+    return len(email) <= 254 and email_pattern.fullmatch(email) and email.isprintable()
+
+
+def create_account(a: Credentials, *, private=False):
     email = a.email.strip().lower()
-    if '@' not in email:
+    if not valid_email(email):
         raise HTTPException(422, 'E-mail inválido')
-    salt = secrets.token_hex(16)
+    if len(a.password) < 15:
+        raise HTTPException(422, 'Use pelo menos 15 caracteres.')
     try:
-        with engine.begin() as c:
-            c.execute(
-                text('INSERT INTO accounts(email,password) VALUES(:e,:p)'),
-                {'e': email, 'p': salt + ':' + password_hash(a.password, salt)},
-            )
-    except IntegrityError:
-        raise HTTPException(409, 'Conta já cadastrada')
+        a.password.encode()
+    except UnicodeError:
+        raise HTTPException(422, 'Senha inválida.') from None
+    if screen_passwords:
+        try:
+            breached = password_is_breached(a.password)
+        except RuntimeError:
+            logger.warning('password_screening_unavailable')
+            raise HTTPException(503, 'Serviço temporariamente indisponível.') from None
+        if breached:
+            raise HTTPException(422, 'Escolha outra senha.')
+    password = hash_password(a.password)
+    with engine.begin() as conn:
+        inserted = conn.execute(text(
+            'INSERT INTO accounts(email,password) VALUES(:email,:password) ON CONFLICT (email) DO NOTHING'
+        ), {'email': email, 'password': password}).rowcount
+    if private:
+        if not inserted:
+            raise HTTPException(409, 'Conta já cadastrada')
+        logger.info('account_provisioned')
     return {'ok': True}
 
 
 @app.post('/api/register')
-def register(a: Credentials):
+def register(a: Credentials, request: Request):
     if not registration_enabled:
         raise HTTPException(403, 'Cadastro público desativado')
+    limit_attempts('registration_network', request.client.host if request.client else '', 20)
     return create_account(a)
 
 
 @app.post('/api/login')
-def login(a: Credentials, response: Response):
+def login(a: Credentials, request: Request, response: Response):
     email = a.email.strip().lower()
-    with engine.begin() as c:
-        row = c.execute(
-            text('SELECT password FROM accounts WHERE email=:e'), {'e': email}
-        ).first()
-        salt, expected = row[0].split(':') if row else ('00' * 16, '00' * 64)
-        if (
-            not hmac.compare_digest(password_hash(a.password, salt), expected)
-            or not row
-        ):
+    limit_attempts('login_network', request.client.host if request.client else '', 120)
+    limit_attempts('login_account', email, 10)
+    with engine.connect() as conn:
+        stored = conn.execute(
+            text('SELECT password FROM accounts WHERE email=:email'), {'email': email}
+        ).scalar_one_or_none() if len(email) <= 254 and email.isprintable() and '@' in email else None
+    valid, upgrade = verify_password(a.password, stored)
+    if not valid:
+        logger.warning('login_failed')
+        raise HTTPException(401, 'Credenciais inválidas')
+
+    token = secrets.token_urlsafe(32)
+    now = datetime.now(timezone.utc)
+    previous = session_key(request)
+    replacement = hash_password(a.password) if upgrade else stored
+    with engine.begin() as conn:
+        if upgrade:
+            conn.execute(text(
+                'UPDATE accounts SET password=:new WHERE email=:email AND password=:old'
+            ), {'new': replacement, 'email': email, 'old': stored})
+        inserted = conn.execute(text(
+            'INSERT INTO sessions(token,email,expires) '
+            'SELECT :token,email,:expires FROM accounts WHERE email=:email AND password=:password'
+        ), {'token': digest(token), 'email': email, 'password': replacement,
+            'expires': (now + timedelta(seconds=session_seconds)).isoformat()}).rowcount
+        if inserted != 1:
             raise HTTPException(401, 'Credenciais inválidas')
-        token = secrets.token_urlsafe(32)
-        c.execute(
-            text('DELETE FROM sessions WHERE expires<=:n'),
-            {'n': datetime.now(timezone.utc).isoformat()},
-        )
-        c.execute(
-            text('INSERT INTO sessions VALUES(:t,:e,:x)'),
-            {
-                't': digest(token),
-                'e': email,
-                'x': (datetime.now(timezone.utc) + timedelta(hours=12)).isoformat(),
-            },
-        )
+        conn.execute(text('DELETE FROM sessions WHERE expires<=:now'), {'now': now.isoformat()})
+        if previous:
+            conn.execute(text('DELETE FROM sessions WHERE token=:token'), {'token': previous})
     response.set_cookie(
-        'fb_session',
-        token,
-        httponly=True,
-        secure=secure,
-        samesite='strict',
-        max_age=43200,
+        'fb_session', token, httponly=True, secure=secure, samesite='strict',
+        max_age=session_seconds, path='/',
     )
+    logger.info('login_succeeded')
     return {'ok': True}
 
 
 @app.post('/api/logout')
 def logout(request: Request, response: Response):
-    with engine.begin() as c:
-        c.execute(
-            text('DELETE FROM sessions WHERE token=:t'),
-            {'t': digest(request.cookies.get('fb_session', ''))},
-        )
-    response.delete_cookie('fb_session')
+    key = session_key(request)
+    if key:
+        with engine.begin() as conn:
+            conn.execute(text('DELETE FROM sessions WHERE token=:token'), {'token': key})
+    response.delete_cookie('fb_session', path='/', secure=secure, httponly=True, samesite='strict')
     return {'ok': True}
 
 
@@ -216,7 +275,7 @@ def put_data(data: dict, request: Request, response: Response):
                 ):
                     raise ValueError()
                 for f, v in r.items():
-                    if not isinstance(v, (str, int, float)) or len(str(v)) > 500:
+                    if type(v) not in (str, int, float) or len(str(v)) > 500:
                         raise ValueError()
                     if f.startswith('Valor'):
                         n = Decimal(str(v))
@@ -235,13 +294,15 @@ def put_data(data: dict, request: Request, response: Response):
         serialized.encode('utf-8')
     except (ValueError, UnicodeError):
         raise HTTPException(422, 'Dados inválidos')
+    expected = request.headers.get('if-match')
+    if expected is None:
+        raise HTTPException(428, 'Atualize o dashboard antes de salvar.')
     with engine.begin() as c:
         current = c.execute(
             text('SELECT data FROM accounts WHERE email=:email'), {'email': email}
         ).scalar_one()
-        expected = request.headers.get('if-match')
-        if expected is not None and expected != f'"{digest(current)}"':
-            raise HTTPException(412, 'O dashboard foi atualizado em outra sess?o')
+        if expected != f'"{digest(current)}"':
+            raise HTTPException(412, 'O dashboard foi atualizado em outra sessão')
         result = c.execute(
             text(
                 'UPDATE accounts SET data=:data '
@@ -250,7 +311,7 @@ def put_data(data: dict, request: Request, response: Response):
             {'data': serialized, 'email': email, 'current': current},
         )
         if result.rowcount != 1:
-            raise HTTPException(412, 'O dashboard foi atualizado em outra sess?o')
+            raise HTTPException(412, 'O dashboard foi atualizado em outra sessão')
     response.headers['ETag'] = f'"{digest(serialized)}"'
     return {'ok': True}
 

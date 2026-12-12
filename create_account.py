@@ -10,15 +10,15 @@ def main():
     parser.add_argument('email')
     args = parser.parse_args()
     password = getpass('Senha da conta: ')
-    if len(password) < 12:
-        parser.error('Use pelo menos 12 caracteres.')
+    if len(password) < 15:
+        parser.error('Use pelo menos 15 caracteres.')
     if password != getpass('Confirme a senha: '):
         parser.error('As senhas precisam ser iguais.')
 
     from main import Credentials, create_account
 
     try:
-        create_account(Credentials(email=args.email, password=password))
+        create_account(Credentials(email=args.email, password=password), private=True)
     except ValidationError:
         parser.error('Confira o formato do e-mail e o tamanho da senha.')
     except HTTPException as error:

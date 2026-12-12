@@ -25,3 +25,11 @@ def initialize_database(engine):
                 'CREATE TABLE IF NOT EXISTS sessions (token VARCHAR(64) PRIMARY KEY, email VARCHAR(254) NOT NULL REFERENCES accounts(email), expires VARCHAR(40) NOT NULL)'
             )
         )
+        c.execute(text(
+            'CREATE TABLE IF NOT EXISTS auth_attempts ('
+            'attempt_key VARCHAR(64) NOT NULL, window_start BIGINT NOT NULL, '
+            'attempts INTEGER NOT NULL, PRIMARY KEY (attempt_key, window_start))'
+        ))
+        c.execute(text(
+            'CREATE INDEX IF NOT EXISTS auth_attempts_window_idx ON auth_attempts (window_start)'
+        ))
