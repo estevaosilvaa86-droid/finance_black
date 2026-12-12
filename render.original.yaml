@@ -1,0 +1,21 @@
+services:
+- type: web
+  name: finance-black-app
+  runtime: python
+  plan: free
+  region: virginia
+  buildCommand: pip install -r requirements.txt
+  startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+  healthCheckPath: /api/health
+  envVars:
+  - key: APP_ENV
+    value: production
+  - key: COOKIE_SECURE
+    value: 'true'
+  - key: APP_ORIGIN
+    fromService:
+      name: finance-black-app
+      type: web
+      envVarKey: RENDER_EXTERNAL_URL
+  - key: DATABASE_URL
+    sync: false
