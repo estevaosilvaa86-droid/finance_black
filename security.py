@@ -84,7 +84,7 @@ class RequestSecurity:
             b'permissions-policy': b'camera=(), microphone=(), geolocation=(), payment=()',
             b'content-security-policy': (
                 b"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-                b"img-src 'self'; connect-src 'self'; base-uri 'none'; "
+                b"font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; "
                 b"form-action 'self'; frame-ancestors 'none'; object-src 'none'"
             ),
         }

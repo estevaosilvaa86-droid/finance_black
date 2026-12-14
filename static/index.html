@@ -2,29 +2,30 @@
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1"><title>Finance Black</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1"><title>Finance Dev Core - Entrar</title>
+    <link rel="icon" href="devcore.svg">
     <link rel="stylesheet" href="style.css">
   </head>
   <body>
     <div id="login" class="auth-screen">
       <section class="auth-brand">
-        <div class="auth-logo">◈ FINANCE <b>BLACK</b></div>
-        <div><small>GESTÃO FINANCEIRA PESSOAL</small>
-          <h1>Seu dinheiro.<br>Suas <em>decisões.</em></h1>
-          <p>Controle suas receitas, despesas e objetivos em um único lugar.</p>
-          <div class="auth-features">↗ Visão financeira completa<br>◎ Metas e investimentos<br>▣ Controle de pagamentos</div>
-        </div><small>FINANCE BLACK • CONTROLE COM CLAREZA</small>
+        <div class="brand"><img src="devcore.svg" alt=""><span>Finance <b>Dev Core</b></span></div>
+        <div>
+          <h1>Controle financeiro com clareza e precisão.</h1>
+          <p>Receitas, despesas e saldo reunidos em um só lugar.</p>
+        </div>
+        <small>Um produto DevCore Tecnologia</small>
       </section>
       <section class="auth-side">
-        <div class="auth-card"><small>ÁREA DE ACESSO</small>
-          <h2>Bem-vindo</h2>
-          <p>Acesse sua central financeira.</p>
+        <div class="auth-card">
+          <h2 id="auth-title">Entrar</h2>
+          <p id="auth-help">Acesse sua conta para continuar.</p>
+          <button type="button" class="auth-register" id="register" hidden>Criar conta</button>
           <form id="loginform" method="post" action="/api/login">
-            <label>E-mail<input name="email" type="email" autocomplete="email" placeholder="seu@email.com" required></label>
+            <label>E-mail<input name="email" type="email" autocomplete="email" placeholder="voce@empresa.com" required></label>
             <label>Senha<input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" placeholder="Sua senha" required></label>
             <button type="button" id="toggle-password" class="auth-toggle" aria-pressed="false">Mostrar senha</button>
-            <button class="auth-primary" value="login">Entrar</button>
-            <button class="auth-register" id="register" value="register" hidden>Criar conta</button>
+            <button class="auth-primary" id="auth-submit" value="login">Entrar</button>
           </form>
           <p id="message" role="alert" aria-live="polite"></p>
         </div>
@@ -32,19 +33,21 @@
     </div>
     <div id="app" hidden>
       <aside class="workspace-sidebar">
-        <h2>FINANCE <b>BLACK</b></h2><small>GESTÃO FINANCEIRA PESSOAL</small>
+        <div class="brand"><img src="devcore.svg" alt=""><span>Finance <b>Dev Core</b></span></div>
         <nav id="nav" aria-label="Módulos financeiros"></nav>
         <div class="sidebar-session">
-          <button type="button" id="logout">↪ Sair da conta</button>
+          <button id="import">Importar dados antigos</button>
+          <button type="button" id="logout">Sair da conta</button>
         </div>
       </aside>
       <main>
         <header>
-          <div><small>SEU CONTROLE FINANCEIRO</small>
+          <div>
             <h1 id="title">Visão geral</h1>
           </div>
           <div class="tools">
-            <button id="import">Importar dados antigos</button>
+            <button class="primary" id="new-entry">Novo lançamento</button>
+
             <button type="button" id="retry-save" hidden>Tentar salvar novamente</button>
             <button id="privacy" aria-pressed="false">Ocultar valores</button><input type="month" id="month" aria-label="Mês de referência">
           </div>

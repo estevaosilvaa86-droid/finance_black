@@ -1,4 +1,4 @@
-# Entrega do Finance Black
+# Entrega do Finance Dev Core
 
 A aplicação serve o painel e a API no mesmo domínio. Para a entrega, configure uma hospedagem para Python/ASGI, um PostgreSQL acessível a partir da aplicação e um domínio com HTTPS.
 
@@ -18,6 +18,8 @@ Use as opções de TLS fornecidas pelo provedor do PostgreSQL. Crie um banco e u
 Instale as dependências com `python -m pip install -r requirements.txt`. Inicie o processo com `python -m uvicorn main:app --host 0.0.0.0 --port 8000`, ajustando a porta conforme a hospedagem. Configure o proxy para atender por HTTPS, encaminhar para a aplicação e limitar o corpo das requisições a 2 MB. Aplique limitação de tentativas ao endpoint `POST /api/login` no proxy. Use `GET /api/health` para verificar se a aplicação alcança o banco.
 
 ## Publicação no Render
+
+Use `render.original.yaml` para a branch `main` e informe `DATABASE_URL` no painel. O arquivo `render.yaml` é exclusivo da demonstração. Para um serviço existente, configure `REGISTRATION_ENABLED=true` para permitir cadastro público. Se a variável for omitida, o cadastro em produção fica fechado. O cadastro cria uma conta vazia e não transfere dados. Mantenha a verificação de senhas disponível.
 
 1. Envie somente o código para um repositório privado e autorize o Render a acessá-lo. Confira a lista de arquivos antes do primeiro commit.
 2. Crie um Render Postgres e um **Web Service** Python na mesma região. Para dados reais, use um plano de banco com backup e recuperação.

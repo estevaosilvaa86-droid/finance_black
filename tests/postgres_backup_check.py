@@ -52,6 +52,7 @@ def main():
                 else:
                     raise RuntimeError('O PostgreSQL descartável não iniciou a tempo.')
                 verify_backup(base, folder)
+                verify_deploy(base + 'postgres')
             finally:
                 if server.poll() is None:
                     subprocess.run([binary('pg_ctl'), 'stop', '-D', str(cluster), '-m', 'fast', '-w', '-t', '10'],
@@ -105,6 +106,48 @@ def verify_backup(base, folder):
     finally:
         origin.dispose()
         recovery.dispose()
+
+
+def verify_deploy(url):
+    """Exercise production startup against a disposable database with an existing account."""
+    from unittest.mock import patch
+    from fastapi.testclient import TestClient
+    from security import hash_password
+
+    old = make_engine(url)
+    initialize_database(old)
+    existing = {'email': 'existing@example.test', 'password': 'existing test password'}
+    payload = {'Metas': [{'Objetivo': 'Reserva', 'Valor alvo': 100, 'Valor guardado': 50}]}
+    import json
+    with old.begin() as conn:
+        conn.execute(text('INSERT INTO accounts(email,password,data) VALUES (:email,:password,:data)'),
+                     dict(email=existing['email'], password=hash_password(existing['password']), data=json.dumps(payload)))
+    old.dispose()
+    origin = 'https://app.example.test'
+    headers = {'Origin': origin}
+    with patch.dict(os.environ, DATABASE_URL=url, APP_ENV='production', APP_ORIGIN=origin,
+                    COOKIE_SECURE='true', REGISTRATION_ENABLED='true'):
+        import main
+        assert main.engine.url.database == 'postgres' and main.engine.url.host == '127.0.0.1'
+        try:
+            with TestClient(main.app, base_url=origin, headers=headers) as client:
+                assert client.get('/api/health').status_code == 200
+                assert client.get('/api/config').json()['registration_enabled']
+                assert client.post('/api/login', json=existing).status_code == 200
+                assert client.get('/api/data').json() == payload
+                assert client.post('/api/logout').status_code == 200
+                new = {'email':'new@example.test', 'password':'second test password'}
+                with patch.object(main, 'password_is_breached', return_value=False):
+                    assert client.post('/api/register', json=new).status_code == 200
+                    assert client.post('/api/register', json=dict(new, email=existing['email'])).status_code == 200
+                assert client.post('/api/login', json=new).status_code == 200
+                assert client.get('/api/data').json() == {}
+                assert client.post('/api/logout').status_code == 200
+                assert client.post('/api/login', json=existing).status_code == 200
+                assert client.get('/api/data').json() == payload
+        finally:
+            main.engine.dispose()
+    print('Production startup, existing account, public signup and isolation passed.')
 
 
 if __name__ == '__main__':

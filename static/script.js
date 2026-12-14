@@ -268,11 +268,13 @@ function filterRecords() {
 }
 
 function render() {
+  document.title = 'Finance Dev Core - ' + page;
+  $('new-entry').hidden = page !== 'Visão geral';
   $('title').textContent = page;
   $('nav').innerHTML = Object.entries(sections).map(([section, pages]) => `<div class="nav-group">
     <span class="nav-section">${section}</span>
     ${pages.map(item => `<button type="button" class="${item === page ? 'active' : ''}" data-page="${item}"${item === page ? ' aria-current="page"' : ''}>
-      <span class="nav-icon" aria-hidden="true">${icons[item]}</span><span>${item}</span>
+      <span>${item}</span>
     </button>`).join('')}
   </div>`).join('');
   let html;
@@ -286,7 +288,7 @@ function render() {
       salMonth = page === 'Salário' ? salaryMonth(m) : 0,
       salAll = page === 'Salário' ? rows('Salário').reduce((s, x) => s + Number(x.Valor), 0) : 0,
       hint = page === 'Salário' ? 'Registre os valores recebidos do seu salário. Eles entram automaticamente nas receitas e no saldo.' : page === 'Movimentações' ? 'Registre entradas e saídas já realizadas para atualizar o saldo e o resultado mensal.' : payable.includes(page) ? 'Clique no item ou altere o status na tabela. Apenas registros pagos entram no saldo. Não duplique pagamentos em Movimentações.' : '';
-    const salary = page === 'Salário' ? `<div class="cards">${metric('SALÁRIO NO MÊS', salMonth, 'green')}${metric('TOTAL DE SALÁRIOS', salAll, 'gold')}</div>` : '';
+    const salary = page === 'Salário' ? `<div class="cards">${metric('Salário no mês', salMonth, 'green')}${metric('Total de salários', salAll, 'accent')}</div>` : '';
     html = salary + renderRecords(fields, hint);
   }
   $('content').innerHTML = html;
@@ -338,7 +340,7 @@ $('content').onclick = e => {
     return;
   }
   if (e.target.dataset.details !== undefined) {
-    openModal(page, Number(e.target.dataset.details));
+    openModal(e.target.dataset.module || page, Number(e.target.dataset.details));
     $('modal').querySelector('[data-modal-close]').focus();
     return;
   }
@@ -382,16 +384,9 @@ $('modal').onclick = e => {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !$('modal').hidden) closeModal();
 });
-const icons = {
-  'Visão geral': '▦',
-  'Salário': '$',
-  'Movimentações': '⇄',
-  'Cartões': '▤',
-  'Contas fixas': '▣',
-  'Dívidas': '◷',
-  'Metas': '◎',
-  'Investimentos': '↗',
-  'Resumo anual': '▥'
+$('new-entry').onclick = () => {
+  navigate('Movimentações');
+  $('entry').elements[0].focus();
 };
 let hidden = false;
 
@@ -417,20 +412,64 @@ function salarySummary(month) {
     <h3 id="salary-summary-title">Salário e contas fixas</h3>
     <div class="cards">
       ${metric('Saldo do mês anterior', previousBalance, previousBalance >= 0 ? 'green' : 'red')}
-      ${metric('Salário no mês', salary, 'gold')}
+      ${metric('Salário no mês', salary, 'accent')}
       ${metric('Descontado no mês', paidBills, 'red')}
       ${metric('Saldo de salário', remaining, remaining >= 0 ? 'green' : 'red')}
     </div>
     <p class="muted">O saldo anterior passa para o mês seguinte. As contas fixas entram no desconto pela data do pagamento.</p>
+    <button data-go="Salário">Salário</button>
     <button type="button" data-go="Contas fixas">Ver contas fixas</button>
   </section>`;
+}
+
+function balanceChart(entries, month) {
+  if (!month) return '<p class="muted">Selecione um mês.</p>';
+  const [year, number] = month.split('-').map(Number);
+  const series = Array.from({length: 6}, (_, i) => {
+    const date = new Date(year, number - 6 + i, 1);
+    const key = date.toLocaleDateString('sv-SE').slice(0, 7);
+    const label = date.toLocaleString('pt-BR', {month:'short'}).replace('.', '');
+    return {label, value: balanceAt(entries, key)};
+  });
+  const values = series.map(point => point.value);
+  const min = Math.min(...values);
+  const range = Math.max(...values) - min;
+  const points = values.map((value, i) => [5 + i * 118, range ? 158 - 136 * (value - min) / range : 90]);
+  return `<div class="trend">
+    <svg viewBox="0 0 600 180" role="img" aria-label="Saldo mensal" aria-hidden="${hidden}">
+      <path d="M0 45H600M0 90H600M0 135H600" stroke="#1F1F26"/>
+      <polyline points="${points.join(' ')}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
+      ${points.map(([x,y],i) => `<circle cx="${x}" cy="${y}" r="${i===5?4:2}" fill="currentColor"><title>${series[i].label}: ${money(values[i])}</title></circle>`).join('')}
+    </svg>
+    <div>${series.map(({label}) => `<span>${label}</span>`).join('')}</div>
+  </div>`;
+}
+
+function balanceAt(entries, month) {
+  return entries.filter(x => x.Data.slice(0, 7) <= month)
+    .reduce((sum, x) => sum + (x.Tipo === 'Receita' ? 1 : -1) * Number(x.Valor), 0);
+}
+
+function recentTable(entries) {
+  if (!entries.length) return '<p class="muted">Nenhuma movimentação neste mês.</p>';
+  return `<div class="scroll"><table class="recent">
+    <thead><tr><th>Descrição</th><th>Categoria</th><th>Data</th><th>Valor</th></tr></thead>
+    <tbody>${entries.map(x => {
+      const income = x.Tipo === 'Receita';
+      const details = payable.includes(x._module);
+      return `<tr ${details ? `class="clickable" data-open-mod="${esc(x._module)}" data-open-idx="${x._index}"` : ''}>
+        <td>${details ? `<button class="link" data-details="${x._index}" data-module="${esc(x._module)}">${esc(x.Descrição)}</button>` : esc(x.Descrição)}</td>
+        <td>${esc(x.Categoria)}</td><td>${esc(x.Data.split('-').reverse().join('/'))}</td>
+        <td class="${income?'green':''}">${income?'+':'−'} ${money(x.Valor)}</td>
+      </tr>`;
+    }).join('')}</tbody></table></div>`;
 }
 
 function dashboard() {
   const m = $('month').value,
     [r, d] = totals(m),
     all = ledger(),
-    balance = all.filter(x => x.Data.slice(0, 7) <= m).reduce((a, x) => a + (x.Tipo === 'Receita' ? 1 : -1) * Number(x.Valor), 0),
+    balance = balanceAt(all, m),
     g = rows('Metas').reduce((a, x) => a + Number(x['Valor guardado']), 0),
     year = m.slice(0, 4),
     months = Array.from({
@@ -447,9 +486,28 @@ function dashboard() {
       _index: i,
       n: x.Descrição || x.Credor || x.Cartão
     })).filter(x => status(p, x) !== 'Pago')).sort((a, b) => a.Vencimento.localeCompare(b.Vencimento)).slice(0, 5);
-  return `<div class="hero"><div><small>SALDO DISPONÍVEL</small><h2 class="amount">${money(balance)}</h2><p>Salários e receitas menos despesas pagas até o mês selecionado</p></div><div class="tools"><button data-go="Salário">＋ Salário</button><button class="primary" data-go="Movimentações">＋ Novo lançamento</button></div></div>
+  return `<div class="cards overview">
+    ${metric('Saldo disponível',balance,'green')}
+    ${metric('Receitas do mês',r,'')}
+    ${metric('Despesas do mês',d,'')}
+  </div>
+  <div class="dashgrid">
+    <div class="panel"><h3>Saldo nos últimos 6 meses</h3>${balanceChart(all,m)}</div>
+    <div class="panel"><h3>Despesas por categoria</h3>${Object.entries(cats).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="category"><div>${esc(k)} <strong class="amount">${money(v)}</strong></div><div class="track"><div class="fill" style="width:${d?v/d*100:0}%"></div></div></div>`).join('')||'<p class="muted">Nenhuma despesa neste mês.</p>'}</div>
+  </div>
+  <section class="panel">
+    <h3>Últimos lançamentos</h3>
+    ${recentTable(recent)}
+    <button data-go="Movimentações">Ver movimentações</button>
+  </section>
+  <div class="cards">
+    ${metric('Resultado do mês',r-d,r>=d?'green':'red')}
+    ${metric('Guardado em metas',g,'accent')}
+  </div>
   ${salarySummary(m)}
-  <div class="cards">${metric('RESULTADO DO MÊS',r-d,r>=d?'green':'red')}${metric('RECEITAS',r,'green')}${metric('DESPESAS',d,'red')}${metric('GUARDADO EM METAS',g,'gold')}</div><div class="dashgrid"><div class="panel"><h3>Fluxo financeiro · ${year}</h3><div class="legend"><span class="green">● Receitas</span> <span class="red">● Despesas</span></div><div class="chart">${months.map(([a,b],i)=>`<div class="monthbar"><div class="pair"><div class="income" style="height:${a/max*100}%" title="Receitas: ${money(a)}"></div><div class="expense" style="height:${b/max*100}%" title="Despesas: ${money(b)}"></div></div><small>${['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'][i]}</small></div>`).join('')}</div></div><div class="panel"><h3>Despesas por categoria</h3>${Object.entries(cats).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="category"><div>${esc(k)} <strong class="amount">${money(v)}</strong></div><div class="track"><div class="fill" style="width:${d?v/d*100:0}%"></div></div></div>`).join('')||'<p class="muted">Nenhuma despesa neste mês.</p>'}</div><div class="panel"><h3>Movimentações recentes</h3>${recent.map(x=>`<div class="item${payable.includes(x._module)?' clickable':''}"${payable.includes(x._module)?` data-open-mod="${esc(x._module)}" data-open-idx="${x._index}"`:''}><div>${esc(x.Descrição)}<small>${esc(x.Data)} · ${esc(x.Categoria)}</small></div><strong class="amount ${x.Tipo==='Receita'?'green':'red'}">${money(x.Valor)}</strong></div>`).join('')||'<p class="muted">Nenhuma movimentação neste mês.</p>'}<button data-go="Movimentações">Ver movimentações</button></div><div class="panel"><h3>Próximos vencimentos</h3>${due.map(x=>`<div class="item clickable" data-open-mod="${esc(x._module)}" data-open-idx="${x._index}"><div>${esc(x.n)}<small class="${x.Vencimento<today?'red':''}">${esc(x.Vencimento)} ${x.Vencimento<today?'· Atrasado':''}</small></div><strong class="amount">${money(x.Valor)}</strong></div>`).join('')||'<p class="muted">Nenhuma conta ou dívida pendente.</p>'}<button data-go="Contas fixas">Ver contas</button></div><div class="panel goals"><h3>Metas financeiras</h3>${rows('Metas').map(x=>{let a=Number(x['Valor guardado']),b=Number(x['Valor alvo']),pct=b>0?Math.round(a/b*100):0;return `<div class="category"><div>${esc(x.Objetivo)} <strong>${pct}%</strong></div><div class="track"><div class="fill" style="width:${Math.min(100,pct)}%"></div></div><small class="amount">${money(a)} / ${money(b)}</small></div>`}).join('')||'<p class="muted">Comece cadastrando uma meta.</p>'}<button data-go="Metas">Gerenciar metas</button></div></div>`
+  <div class="panel"><h3>Fluxo financeiro · ${year}</h3><div class="legend"><span class="green">● Receitas</span> <span class="red">● Despesas</span></div><div class="chart">${months.map(([a,b],i)=>`<div class="monthbar"><div class="pair"><div class="income" style="height:${a/max*100}%" title="Receitas: ${money(a)}"></div><div class="expense" style="height:${b/max*100}%" title="Despesas: ${money(b)}"></div></div><small>${['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'][i]}</small></div>`).join('')}</div></div>
+  <div class="dashgrid secondary">
+    <div class="panel"><h3>Próximos vencimentos</h3>${due.map(x=>`<div class="item clickable" data-open-mod="${esc(x._module)}" data-open-idx="${x._index}"><div>${esc(x.n)}<small class="${x.Vencimento<today?'red':''}">${esc(x.Vencimento)} ${x.Vencimento<today?'· Atrasado':''}</small></div><strong class="amount">${money(x.Valor)}</strong></div>`).join('')||'<p class="muted">Nenhuma conta ou dívida pendente.</p>'}<button data-go="Contas fixas">Ver contas</button></div><div class="panel goals"><h3>Metas financeiras</h3>${rows('Metas').map(x=>{let a=Number(x['Valor guardado']),b=Number(x['Valor alvo']),pct=b>0?Math.round(a/b*100):0;return `<div class="category"><div>${esc(x.Objetivo)} <strong>${pct}%</strong></div><div class="track"><div class="fill" style="width:${Math.min(100,pct)}%"></div></div><small class="amount">${money(a)} / ${money(b)}</small></div>`}).join('')||'<p class="muted">Comece cadastrando uma meta.</p>'}<button data-go="Metas">Gerenciar metas</button></div></div>`
 }
 $('privacy').onclick = () => {
   hidden = !hidden;
@@ -457,6 +515,27 @@ $('privacy').onclick = () => {
   $('privacy').setAttribute('aria-pressed', String(hidden));
   render()
 };
+function setRegistration(creating) {
+  const form = $('loginform');
+  const password = $('auth-password');
+  const title = creating ? 'Criar conta' : 'Entrar';
+  document.title = 'Finance Dev Core - ' + title;
+  $('auth-title').textContent = title;
+  $('auth-help').textContent = creating
+    ? 'Use um novo e-mail e uma senha de 15 a 128 caracteres. A conta começa sem lançamentos.'
+    : 'Acesse sua conta para continuar.';
+  $('register').textContent = creating ? 'Voltar ao login' : 'Criar conta';
+  $('auth-submit').textContent = creating ? 'Confirmar cadastro' : 'Entrar';
+  $('auth-submit').value = creating ? 'register' : 'login';
+  form.action = '/api/' + $('auth-submit').value;
+  password.minLength = creating ? 15 : 6;
+  password.autocomplete = creating ? 'new-password' : 'current-password';
+  password.value = '';
+  if (password.type === 'text') $('toggle-password').click();
+  $('message').textContent = '';
+  form.elements.email.focus();
+}
+$('register').onclick = () => setRegistration($('auth-submit').value === 'login');
 fetch('/api/config')
   .then(response => response.ok ? response.json() : null)
   .then(config => { $('register').hidden = config?.registration_enabled !== true; })
@@ -481,7 +560,8 @@ $('loginform').onsubmit = async e => {
   e.preventDefault();
   const a = Object.fromEntries(new FormData(e.target));
   try {
-    const creating = e.submitter?.value === 'register';
+    const creating = $('auth-submit').value === 'register';
+    $('register').disabled = $('auth-submit').disabled = true;
     const r = await fetch('/api/' + (creating ? 'register' : 'login'), {
       method: 'POST',
       headers: {
@@ -495,7 +575,9 @@ $('loginform').onsubmit = async e => {
     if (r.status === 429) throw Error('Muitas tentativas. Aguarde e tente novamente.');
     if (!r.ok) throw Error('Não foi possível acessar. Verifique os dados e tente novamente.');
     if (creating) {
-      $('message').textContent = 'Solicitação recebida. Tente entrar com suas credenciais.';
+      setRegistration(false);
+      $('message').textContent = 'Solicitação recebida. Digite a senha para entrar. Se o e-mail já estava cadastrado, a senha anterior continua válida.';
+      $('auth-password').focus();
       return;
     }
     e.target.reset();
@@ -503,6 +585,8 @@ $('loginform').onsubmit = async e => {
     await start();
   } catch (err) {
     $('message').textContent = err.message;
+  } finally {
+    $('register').disabled = $('auth-submit').disabled = false;
   }
 };
 $('retry-save').onclick = save;
@@ -517,7 +601,7 @@ $('logout').onclick = async () => {
     alert('Existem alterações não salvas. Confira a mensagem do dashboard antes de sair.');
     button.disabled = false;
     $('app').inert = false;
-    button.textContent = '↪ Sair da conta';
+    button.textContent = 'Sair da conta';
     return;
   }
   try {
@@ -536,6 +620,7 @@ $('logout').onclick = async () => {
     document.body.classList.remove('private');
     $('content').replaceChildren();
     $('app').hidden = true;
+    document.title = 'Finance Dev Core - Entrar';
     $('login').hidden = false;
     $('loginform').reset();
     showSaveStatus('');
@@ -546,7 +631,7 @@ $('logout').onclick = async () => {
   } finally {
     button.disabled = false;
     $('app').inert = false;
-    button.textContent = '↪ Sair da conta';
+    button.textContent = 'Sair da conta';
   }
 };
 $('import').onclick = async () => {

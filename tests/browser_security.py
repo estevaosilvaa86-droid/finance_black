@@ -9,6 +9,7 @@ from pathlib import Path
 from urllib.error import URLError
 from urllib.request import urlopen
 from playwright.sync_api import sync_playwright, expect
+from financial_flows import check_finances
 
 def test_certificate(directory):
     private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -53,7 +54,7 @@ with tempfile.TemporaryDirectory() as tmp:
         else:
             raise RuntimeError('API startup failed')
         with sync_playwright() as p:
-            browser = p.chromium.launch(channel='msedge')
+            browser = p.chromium.launch(channel=os.getenv('TEST_BROWSER', 'msedge'))
             tab = browser.new_page(ignore_https_errors=True, viewport={'width':1366,'height':880})
             errors = []
             tab.on('pageerror', lambda error: errors.append(str(error)))
@@ -64,9 +65,11 @@ with tempfile.TemporaryDirectory() as tmp:
                 tab.locator('#auth-password').fill('fictional-password')
                 tab.get_by_role('button', name='Entrar', exact=True).click()
                 expect(tab.locator('#app')).to_be_visible()
+            tab.get_by_role('button', name='Criar conta').click()
+            expect(tab.locator('#auth-password')).to_have_attribute('minlength', '15')
             tab.get_by_label('E-mail').fill('test@example.test')
             tab.locator('#auth-password').fill('fictional-password')
-            tab.get_by_role('button', name='Criar conta').click()
+            tab.get_by_role('button', name='Confirmar cadastro').click()
             expect(tab.locator('#message')).to_contain_text('Solicitação recebida')
             login()
             tab.locator('[data-page="Movimentações"]').click()
@@ -98,6 +101,7 @@ with tempfile.TemporaryDirectory() as tmp:
             tab.set_viewport_size({'width':390,'height':844})
             assert tab.evaluate('document.documentElement.scrollWidth === innerWidth')
             expect(tab.get_by_role('button', name='Sair da conta')).to_be_visible()
+            check_finances(tab, origin)
             assert not errors, errors
             browser.close()
         print('Browser checks passed: register, log in, add, search, filter, edit, sign out, log in again, literal markup, mobile width, TLS and HSTS.')

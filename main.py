@@ -26,7 +26,9 @@ load_dotenv()
 production = os.getenv('APP_ENV', 'development').strip().lower() == 'production'
 configured_origin = os.getenv('APP_ORIGIN', '').strip().rstrip('/')
 secure = os.getenv('COOKIE_SECURE', 'false').lower() == 'true'
-registration_enabled = not production
+registration_enabled = os.getenv(
+    'REGISTRATION_ENABLED', 'false' if production else 'true'
+).strip().lower() == 'true'
 screen_passwords = production or os.getenv('SCREEN_PASSWORDS', 'true').lower() == 'true'
 logger = logging.getLogger('uvicorn.error')
 email_pattern = re.compile(r'[^@\s\x00]+@[^@\s\x00]+\.[^@\s\x00]+')
