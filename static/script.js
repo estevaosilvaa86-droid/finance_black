@@ -138,12 +138,29 @@ function setStatus(mod, idx, next) {
   render();
 }
 
+let modalTimer;
+// Mostra o modal; a animação de entrada só toca quando ele estava fechado, não
+// a cada troca de conteúdo (como nas etapas de Segurança e dados).
+function showModal() {
+  const m = $('modal');
+  clearTimeout(modalTimer);
+  m.classList.remove('is-closing');
+  if (m.hidden) replay(m, 'is-opening', 500);
+  m.hidden = false;
+}
+
 function closeModal() {
   const m = $('modal');
-  if (m) {
+  if (!m || m.hidden) return;
+  const finish = () => {
     m.hidden = true;
+    m.classList.remove('is-closing');
     m.innerHTML = '';
-  }
+  };
+  clearTimeout(modalTimer);
+  if (reducedMotion.matches) return finish();
+  m.classList.add('is-closing');
+  modalTimer = setTimeout(finish, 170);
 }
 
 function openModal(mod, idx) {
@@ -155,7 +172,7 @@ function openModal(mod, idx) {
   $('modal').innerHTML = `<div class="modal-card"><div class="modal-head"><div><small>${esc(mod.toUpperCase())}</small><h3 id="modal-title">${esc(title)}</h3></div><span class="status ${cur==='Pago'?'paid':'pending'}">${esc(cur)}</span></div><div class="modal-details">${x.Cartão&&x.Descrição?`<div class="modal-row"><span>Cartão</span><strong>${esc(x.Cartão)}</strong></div>`:''}${x.Categoria?`<div class="modal-row"><span>Categoria</span><strong>${esc(x.Categoria)}</strong></div>`:''}${x.Tipo?`<div class="modal-row"><span>Tipo</span><strong>${esc(x.Tipo)}</strong></div>`:''}${dt?`<div class="modal-row"><span>${x.Vencimento?'Vencimento':'Data'}</span><strong>${dateBR(dt)}</strong></div>`:''}${x.Pagamento?`<div class="modal-row"><span>Pagamento</span><strong>${dateBR(x.Pagamento)}</strong></div>`:''}<div class="modal-row"><span>Valor</span><strong class="amount">${money(x.Valor)}</strong></div></div><div class="status-switch"><button type="button" data-modal-status="Pendente" class="${cur==='Pendente'?'active pending':''}">Pendente</button><button type="button" data-modal-status="Pago" class="${cur==='Pago'?'active paid':''}">Pago</button></div><button type="button" class="modal-close" data-modal-close>Fechar</button></div>`;
   $('modal').dataset.mod = mod;
   $('modal').dataset.idx = String(idx);
-  $('modal').hidden = false;
+  showModal();
 }
 
 function totals(month) {
@@ -190,7 +207,51 @@ const icon = key => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><p
 const shortcuts = {'Visão geral':'Início','Movimentações':'Lançamentos','Contas fixas':'Contas','Metas':'Metas'};
 
 function metric(label, value, color, note = '') {
-  return `<div class="metric"><small>${icon(color)}${label}</small><strong class="${color}">${money(value)}</strong>${note}</div>`
+  return `<div class="metric"><small>${icon(color)}${label}</small><strong class="${color}" data-value="${Number(value) || 0}">${money(value)}</strong>${note}</div>`
+}
+
+// ---- Movimento ------------------------------------------------------------
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let lastView = null;
+
+// Reinicia uma animação CSS baseada em classe no elemento.
+function replay(element, className, duration) {
+  element.classList.remove(className);
+  void element.offsetWidth;
+  element.classList.add(className);
+  clearTimeout(element._motion);
+  element._motion = setTimeout(() => element.classList.remove(className), duration);
+}
+
+// Valores sobem de zero até o número final com desaceleração. O último quadro
+// sempre escreve o valor exato formatado, então nada fica arredondado errado.
+function countUp(nodes, duration = 900) {
+  const items = [...nodes].map(el => ({el, to: Number(el.dataset.value)})).filter(x => Number.isFinite(x.to) && x.to !== 0);
+  if (!items.length) return;
+  const start = performance.now();
+  const frame = time => {
+    const t = Math.min(1, (time - start) / duration), eased = 1 - Math.pow(1 - t, 4);
+    for (const {el, to} of items) {
+      if (!el.isConnected) continue;
+      el.textContent = money(t < 1 ? Math.round(to * eased * 100) / 100 : to);
+    }
+    if (t < 1) requestAnimationFrame(frame);
+  };
+  frame(start);
+  requestAnimationFrame(frame);
+}
+
+function playEntrance() {
+  const content = $('content');
+  [...content.children].forEach((el, i) => el.style.setProperty('--i', Math.min(i, 9)));
+  content.querySelectorAll('tbody tr').forEach((row, i) => row.style.setProperty('--r', Math.min(i, 14)));
+  content.querySelectorAll('.split').forEach((row, i) => row.style.setProperty('--s', i));
+  if (reducedMotion.matches) return;
+  replay(content, 'is-entering', 1800);
+  replay($('title'), 'is-entering', 600);
+  replay($('crumb'), 'is-entering', 600);
+  replay($('nav'), 'is-changing', 600);
+  countUp(content.querySelectorAll('.metric strong[data-value]'));
 }
 
 function annual() {
@@ -327,7 +388,12 @@ function render() {
         `<div class="panel">${goalProgress(goal)}<button data-edit="${i}">Atualizar meta</button></div>`).join('')}</section>` + html;
     }
   }
+  const view = page + '|' + $('month').value;
+  const entering = view !== lastView;
+  lastView = view;
+  if (!entering) $('content').classList.remove('is-entering');
   $('content').innerHTML = html;
+  if (entering) playEntrance();
   for (const table of $('content').querySelectorAll('table')) {
     const labels = [...table.querySelectorAll('th')].map(th => th.textContent);
     table.querySelectorAll('tbody td').forEach(td => td.dataset.label = labels[td.cellIndex]);
@@ -490,8 +556,8 @@ function balanceChart(entries, month) {
     <div class="scale amount"><span>Mín. ${money(min)}</span><span>Máx. ${money(min+range)}</span></div>
     <svg viewBox="0 0 600 180" role="img" aria-label="Saldo mensal" aria-hidden="${hidden}">
       <path d="M0 45H600M0 90H600M0 135H600" stroke="#1F1F26"/>
-      <polyline points="${points.join(' ')}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
-      ${points.map(([x,y],i) => `<circle cx="${x}" cy="${y}" r="${i===5?5:4}" fill="currentColor"><title>${series[i].label}: ${money(values[i])}</title></circle>`).join('')}
+      <polyline pathLength="1" points="${points.join(' ')}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
+      ${points.map(([x,y],i) => `<circle style="--p:${i}" cx="${x}" cy="${y}" r="${i===5?5:4}" fill="currentColor"><title>${series[i].label}: ${money(values[i])}</title></circle>`).join('')}
     </svg>
     <div>${series.map(({label}) => `<span>${label}</span>`).join('')}</div>
   </div>`;
@@ -579,7 +645,8 @@ function dashboard() {
     <button data-go="Metas">Gerenciar metas</button>
   </section>
   ${salarySummary(m)}
-  <div class="panel"><h3>Fluxo financeiro · ${year}</h3><div class="legend"><span class="green">● Receitas</span> <span class="red">● Despesas</span></div>${months.flat().some(Boolean) ? `<div class="chart">${months.map(([a,b],i)=>`<div class="monthbar"><div class="pair"><div class="income" style="height:${a/max*100}%" title="Receitas: ${money(a)}"></div><div class="expense" style="height:${b/max*100}%" title="Despesas: ${money(b)}"></div></div><small>${['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'][i]}</small></div>`).join('')}</div>` : '<p class="muted">Nenhum lançamento neste ano.</p>'}</div>
+  <div class="panel"><h3>Fluxo financeiro · ${year}</h3><div class="legend"><span class="green">● Receitas</span> <span class="red">● Despesas</span></div>${months.flat().some(Boolean) ? `<div class="chart">${months.map(([a,b],i)=>`<div class="monthbar" style="--m:${i}"><div class="pair">
+<div class="income" style="height:${a/max*100}%" title="Receitas: ${money(a)}"></div><div class="expense" style="height:${b/max*100}%" title="Despesas: ${money(b)}"></div></div><small>${['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'][i]}</small></div>`).join('')}</div>` : '<p class="muted">Nenhum lançamento neste ano.</p>'}</div>
 `;
 }
 
@@ -619,6 +686,8 @@ function authMessage(text, kind = '') {
   box.classList.toggle('success', kind === 'success');
   box.classList.toggle('is-error', kind === 'error');
   box.textContent = text;
+  if (kind === 'error' && !reducedMotion.matches) replay(box, 'shake', 400);
+
 }
 function showMfaField(show) {
 
@@ -702,6 +771,7 @@ recoveryForm.onsubmit = async event => {
   }
   const payload = resetting ? {token:resetToken, password:replacement.value} : {email:address.value.trim()};
   $('recover-submit').disabled = $('back-login').disabled = true;
+  $('recover-submit').classList.add('is-busy');
   authMessage('');
   try {
     const result = await fetch(recoveryForm.action, {
@@ -722,6 +792,7 @@ recoveryForm.onsubmit = async event => {
     authMessage(error instanceof TypeError ? 'Verifique a conexão e tente novamente.' : error.message, 'error');
   } finally {
     $('recover-submit').disabled = $('back-login').disabled = false;
+    $('recover-submit').classList.remove('is-busy');
   }
 };
 if (location.hash.startsWith('#reset=')) {
@@ -754,6 +825,8 @@ $('loginform').onsubmit = async e => {
   try {
     const creating = $('auth-submit').value === 'register';
     $('register').disabled = $('auth-submit').disabled = true;
+    $('auth-submit').classList.add('is-busy');
+    $('auth-submit').setAttribute('aria-busy', 'true');
     const r = await fetch('/api/' + (creating ? 'register' : 'login'), {
       method: 'POST',
       headers: {
@@ -785,6 +858,8 @@ $('loginform').onsubmit = async e => {
     authMessage(err instanceof TypeError ? 'Verifique a conexão e tente novamente.' : err.message, 'error');
   } finally {
     $('register').disabled = $('auth-submit').disabled = false;
+    $('auth-submit').classList.remove('is-busy');
+    $('auth-submit').removeAttribute('aria-busy');
   }
 };
 $('retry-save').onclick = save;
@@ -822,7 +897,9 @@ function leaveApp(message) {
   searchTerm = '';
   recordFilter = '';
   page = 'Visão geral';
+  lastView = null;
   hidden = false;
+
   $('privacy').textContent = 'Ocultar valores';
   $('privacy').setAttribute('aria-pressed', 'false');
   document.body.classList.remove('private');
@@ -843,7 +920,7 @@ let security = {};
 function securityCard(body) {
   $('modal').innerHTML = `<div class="modal-card security-card"><div class="modal-head"><div><small>CONTA</small><h3 id="modal-title">Segurança e dados</h3></div></div>${body}<p class="security-message" id="security-message" role="alert" aria-live="polite"></p><button type="button" class="modal-close" data-modal-close>Fechar</button></div>`;
   delete $('modal').dataset.mod;
-  $('modal').hidden = false;
+  showModal();
 }
 
 function securityFail(error) {
@@ -931,6 +1008,7 @@ $('modal').addEventListener('submit', async e => {
   e.preventDefault();
   const action = form.dataset.securityForm, values = Object.fromEntries(new FormData(form));
   for (const b of form.querySelectorAll('button')) b.disabled = true;
+  form.querySelector('button:not([type=button])')?.classList.add('is-busy');
   try {
     if (action === 'mfa-setup') {
       const setup = await securityRequest('mfa/setup', values);
@@ -964,6 +1042,7 @@ $('modal').addEventListener('submit', async e => {
     securityFail(error);
   } finally {
     for (const b of form.querySelectorAll('button')) b.disabled = false;
+    form.querySelector('.is-busy')?.classList.remove('is-busy');
   }
 });
 

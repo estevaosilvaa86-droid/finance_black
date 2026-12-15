@@ -508,3 +508,100 @@ select.status { width: auto; padding-right: 8px }
   input, select, #loginform input { font-size: 16px }
   h1 { font-size: 22px }
 }
+
+/* ---------- Movimento ----------
+   Princípios: entradas curtas e escalonadas (ease-out), saídas mais rápidas que
+   entradas, nada que atrase a leitura de um valor. Animações de página só tocam
+   ao trocar de módulo ou de mês, nunca ao salvar. Tudo é desligado quando o
+   sistema pede movimento reduzido. */
+.is-busy { pointer-events: none }
+.is-busy::before { content: ""; display: inline-block; width: 14px; height: 14px; margin-right: 10px; vertical-align: -2px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent }
+.boot { transition: opacity var(--dur-3) var(--ease-out), visibility 0s var(--dur-3) }
+body:not(.booting) .boot { display: grid; opacity: 0; visibility: hidden; pointer-events: none }
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes rise { from { opacity: 0; transform: translateY(14px) } }
+  @keyframes fade { from { opacity: 0 } }
+  @keyframes pop { from { opacity: 0; transform: scale(.4) } }
+  @keyframes card-in { from { opacity: 0; transform: translateY(10px) scale(.97) } }
+  @keyframes card-out { to { opacity: 0; transform: translateY(6px) scale(.98) } }
+  @keyframes fade-out { to { opacity: 0 } }
+  @keyframes draw { from { stroke-dashoffset: 1 } }
+  @keyframes grow-y { from { transform: scaleY(0) } }
+  @keyframes grow-x { from { transform: scaleX(0) } }
+  @keyframes ring-in { from { opacity: 0; transform: rotate(-120deg) scale(.82) } }
+  @keyframes drift { 50% { transform: translate(90px, -60px) scale(1.15) } }
+  @keyframes spin { to { transform: rotate(360deg) } }
+  @keyframes pulse { 50% { opacity: .35; transform: scale(.7) } }
+  @keyframes slide { from { transform: translateX(-100%) } to { transform: translateX(260%) } }
+  @keyframes breathe { 50% { transform: scale(1.06); filter: drop-shadow(0 0 18px rgb(167 139 250 / .55)) } }
+  @keyframes shake { 20%, 60% { transform: translateX(-4px) } 40%, 80% { transform: translateX(4px) } }
+  @keyframes indicator { from { transform: scaleY(0) } }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(12px) scale(.96) } }
+  @keyframes toast-out { to { opacity: 0; transform: translateX(24px) } }
+
+  /* microinterações */
+  button, input, select, .item, .metric, .panel, tbody tr {
+    transition: color var(--dur-1), border-color var(--dur-2), background-color var(--dur-2), box-shadow var(--dur-2), transform var(--dur-2) var(--ease-out), opacity var(--dur-2);
+  }
+  button:active:not(:disabled) { transform: scale(.98) }
+  :is(.primary, .auth-primary, #entry button:not(.button-secondary)):hover { box-shadow: 0 1px 0 rgb(255 255 255 / .35) inset, 0 12px 32px -10px rgb(139 92 246 / .9) }
+  .metric:hover { transform: translateY(-2px); border-color: #2e2a3c }
+  .private :is(.amount, .metric strong, td, .chart, .category .track, .category strong, .trend svg), .split { transition: filter var(--dur-3) var(--ease-out) }
+  .is-busy::before { animation: spin .7s linear infinite }
+
+  /* abertura */
+  .boot img { animation: breathe 1.6s var(--ease-in-out) infinite }
+  .boot-bar::after { animation: slide 1.1s var(--ease-in-out) infinite }
+
+  /* acesso */
+  body:not(.booting) .auth-screen:not([hidden]) :is(.auth-brand > :not(.auth-hero), .auth-hero > *) { animation: rise var(--dur-4) var(--ease-out) both }
+  .auth-brand > :nth-child(2) { animation-delay: 60ms !important }
+  .auth-hero > :nth-child(2) { animation-delay: 120ms !important }
+  .auth-hero > :nth-child(3) { animation-delay: 200ms !important }
+  .auth-hero > :nth-child(4) { animation-delay: 280ms !important }
+  .auth-hero > :nth-child(5) { animation-delay: 360ms !important }
+  .auth-brand > small { animation-delay: 480ms !important }
+  body:not(.booting) .auth-screen:not([hidden]) .auth-card { animation: rise var(--dur-4) var(--ease-out) 160ms both }
+  .spark-line { stroke-dasharray: 1; animation: draw 1.6s var(--ease-out) .5s both }
+  .spark-area { animation: fade 1.2s var(--ease-out) 1.1s both }
+  .spark-dot { transform-box: fill-box; transform-origin: center; animation: pop .5s var(--ease-spring) 1.9s both }
+  .auth-brand::after { animation: drift 18s var(--ease-in-out) infinite }
+  #access:not([hidden]), #recover-form:not([hidden]), #mfa-field:not([hidden]) { animation: rise var(--dur-3) var(--ease-out) both }
+  #message:not(:empty) { animation: rise var(--dur-2) var(--ease-out) both }
+  #message.is-error.shake { animation: shake .36s var(--ease-in-out) }
+
+  /* aplicação */
+  #app:not([hidden]) { animation: fade var(--dur-3) var(--ease-out) both }
+  /* A barra lateral não tem animação própria: qualquer animação nela cria um
+     contexto de empilhamento e prende a navegação fixa do celular atrás do
+     conteúdo. Ela entra junto com o fade do #app. */
+  #title.is-entering, #crumb.is-entering { animation: rise var(--dur-3) var(--ease-out) both }
+  #crumb.is-entering { animation-delay: 30ms }
+  #nav.is-changing .active::before { animation: indicator var(--dur-3) var(--ease-spring) both }
+  #nav.expanded .extra { animation: rise var(--dur-2) var(--ease-out) both }
+  .save-status:not(:empty) { animation: fade var(--dur-2) var(--ease-out) both }
+  .save-status.is-saving::before { animation: pulse 1s var(--ease-in-out) infinite }
+
+  /* troca de módulo ou de mês */
+  #content.is-entering > * { animation: rise .56s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 55ms) }
+  #content.is-entering .trend polyline { stroke-dasharray: 1; animation: draw 1.2s var(--ease-out) .25s both }
+  #content.is-entering .trend circle { transform-box: fill-box; transform-origin: center; animation: pop .45s var(--ease-spring) both; animation-delay: calc(.35s + var(--p, 0) * 120ms) }
+  #content.is-entering .pair div { transform-origin: bottom; animation: grow-y .8s var(--ease-out) both; animation-delay: calc(.2s + var(--m, 0) * 40ms) }
+  #content.is-entering .pair .expense { animation-delay: calc(.26s + var(--m, 0) * 40ms) }
+  #content.is-entering .fill { transform-origin: left; animation: grow-x 1s var(--ease-out) .3s both }
+  #content.is-entering .ring { animation: ring-in 1s var(--ease-out) .2s both }
+  #content.is-entering .split { animation: rise .5s var(--ease-out) both; animation-delay: calc(.4s + var(--s, 0) * 60ms) }
+  #content.is-entering tbody tr { animation: fade .5s var(--ease-out) both; animation-delay: calc(.2s + var(--r, 0) * 30ms) }
+
+  /* modal, confirmação e avisos */
+  .modal:not([hidden]) { animation: fade var(--dur-2) var(--ease-out) both }
+  .modal.is-opening .modal-card { animation: card-in var(--dur-3) var(--ease-out) both }
+  .modal.is-closing { animation: fade-out 160ms var(--ease-in-out) both; pointer-events: none }
+  .modal.is-closing .modal-card { animation: card-out 160ms var(--ease-in-out) both }
+  .modal-card > .security-form, .modal-card > .security-actions, .modal-card > .qr { animation: fade var(--dur-2) var(--ease-out) both }
+  .confirm[open] .modal-card { animation: card-in var(--dur-3) var(--ease-out) both }
+  .confirm[open]::backdrop { animation: fade var(--dur-2) var(--ease-out) both }
+  .toast { animation: toast-in var(--dur-3) var(--ease-spring) both }
+  .toast.is-leaving { animation: toast-out var(--dur-2) var(--ease-in-out) both }
+}
