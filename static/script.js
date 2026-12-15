@@ -27,6 +27,7 @@ const modules = {
 };
 let db = {},
   page = 'Visão geral';
+let recoveryAvailable = false; // "Esqueci minha senha" só com envio de e-mail configurado
 const now = new Date();
 $('month').value = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
 const rows = p => Array.isArray(db[p]) ? db[p] : [];
@@ -630,7 +631,7 @@ function setRegistration(creating) {
   $('auth-submit').textContent = creating ? 'Confirmar cadastro' : 'Entrar';
   $('auth-submit').value = creating ? 'register' : 'login';
   form.action = '/api/' + $('auth-submit').value;
-  $('recovery').hidden = creating;
+  $('recovery').hidden = creating || !recoveryAvailable;
   $('message').classList.remove('success');
   password.minLength = creating ? 15 : 6;
   password.autocomplete = creating ? 'new-password' : 'current-password';
@@ -642,7 +643,11 @@ function setRegistration(creating) {
 $('register').onclick = () => setRegistration($('auth-submit').value === 'login');
 fetch('/api/config')
   .then(response => response.ok ? response.json() : null)
-  .then(config => { $('register').hidden = config?.registration_enabled !== true; })
+  .then(config => {
+    $('register').hidden = config?.registration_enabled !== true;
+    recoveryAvailable = config?.password_recovery === true;
+    $('recovery').hidden = !recoveryAvailable || $('auth-submit').value === 'register';
+  })
   .catch(() => {});
 
 let resetToken = '';

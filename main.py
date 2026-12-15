@@ -186,7 +186,13 @@ def health():
 
 @app.get('/api/config')
 def public_config():
-    return {'registration_enabled': registration_enabled}
+    return {'registration_enabled': registration_enabled, 'password_recovery': recovery_configured()}
+
+
+def recovery_configured():
+    """O "Esqueci minha senha" só aparece quando o envio de e-mail está configurado."""
+    return bool(configured_origin and os.getenv('RESEND_API_KEY', '').strip()
+                and os.getenv('RESET_EMAIL_FROM', '').strip())
 
 
 def valid_email(email):
@@ -299,8 +305,7 @@ def forgot_password(body: RecoveryRequest, request: Request, tasks: BackgroundTa
     limit_attempts('forgot_network', client_ip(request), 20)
     if not valid_email(email) or any(c in email for c in '<>,;:"()\\'):
         raise HTTPException(422, 'E-mail inválido.')
-    if not (configured_origin and os.getenv('RESEND_API_KEY', '').strip()
-            and os.getenv('RESET_EMAIL_FROM', '').strip()):
+    if not recovery_configured():
         raise HTTPException(503, 'Envio de e-mail indisponível.')
     limit_attempts('forgot_account', email, 3)
     tasks.add_task(issue_reset, email)

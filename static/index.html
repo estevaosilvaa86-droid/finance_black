@@ -32,7 +32,7 @@
             <label id="mfa-field" hidden>Código de verificação<input name="code" inputmode="text" autocomplete="one-time-code" maxlength="20" placeholder="6 dígitos ou código de recuperação" disabled required></label>
             <button class="auth-primary" id="auth-submit" value="login">Entrar</button>
           </form>
-          <button type="button" id="recovery" class="link">Esqueci minha senha</button>
+          <button type="button" id="recovery" class="link" hidden>Esqueci minha senha</button>
           <button type="button" class="auth-register" id="register" hidden>Criar conta</button>
           </div>
           <form id="recover-form" method="post" action="/api/forgot-password" hidden>

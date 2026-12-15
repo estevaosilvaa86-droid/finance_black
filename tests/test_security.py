@@ -102,6 +102,13 @@ class SecurityTests(unittest.TestCase):
             self.assertEqual(self.login().status_code, 401)
             self.assertEqual(self.post('login', {'email':EMAIL, 'password':data['password']}).status_code, 200)
 
+    def test_forgot_password_hidden_without_email_service(self):
+        with patch.dict(os.environ, RESEND_API_KEY='', RESET_EMAIL_FROM=''):
+            self.assertIs(self.client.get('/api/config').json()['password_recovery'], False)
+        with patch.dict(os.environ, RESEND_API_KEY='fake', RESET_EMAIL_FROM='test@example.test'):
+            self.assertIs(self.client.get('/api/config').json()['password_recovery'], True)
+        self.assertIn('id="recovery" class="link" hidden', self.client.get('/').text)
+
     def test_reset_delivery_failure(self):
         self.register()
         with patch.dict(os.environ, RESEND_API_KEY=''):
@@ -244,7 +251,7 @@ class SecurityTests(unittest.TestCase):
 
     def test_production_registration_is_private(self):
         with patch.object(self.main, 'registration_enabled', False):
-            self.assertEqual(self.client.get('/api/config').json(), {'registration_enabled': False})
+            self.assertEqual(self.client.get('/api/config').json()['registration_enabled'], False)
             self.assertEqual(self.register().status_code, 403)
             self.main.create_account(self.main.Credentials(email=EMAIL, password=PASSWORD), private=True)
             self.assertEqual(self.login().status_code, 200)
