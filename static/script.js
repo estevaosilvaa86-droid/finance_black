@@ -591,7 +591,7 @@ function goalProgress(goal) {
 
 function breakdown(categories,total) {
   if (!total) return '<p class="muted">Nenhuma despesa neste mês.</p>';
-  const colors = ['#b49aff','#60d8bd','#ffbc71','#78b5ff','#ff91aa','#a19bb8'];
+  const colors = ['#b49aff','#60d8bd','#e4dbff','#78b5ff','#ff91aa','#a19bb8'];
   const groups = Object.entries(categories).sort((a,b)=>b[1]-a[1]);
   if (groups.length>6) groups.push(['Outras categorias',sumReais(groups.splice(5), item => item[1])]);
   let angle = 0;
@@ -960,10 +960,14 @@ $('modal').addEventListener('submit', async e => {
   }
 });
 
+// Chave gravada no navegador pela versão anterior do produto, antes da marca
+// Finance Dev Core. Não aparece na interface: existe só para que quem ainda tem
+// dados locais antigos consiga importá-los. Renomear quebraria essa importação.
+const LEGACY_STORAGE_KEY = 'finance-black-v1';
 $('import').onclick = async () => {
   if (Object.keys(db).length || !confirm('Importar dados locais antigos para esta conta vazia?')) return;
   try {
-    db = JSON.parse(localStorage.getItem('finance-black-v1') || '{}');
+    db = JSON.parse(localStorage.getItem(LEGACY_STORAGE_KEY) || '{}');
     save();
     await queue;
     render();

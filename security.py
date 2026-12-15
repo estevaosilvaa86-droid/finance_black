@@ -62,7 +62,7 @@ def password_is_breached(password):
     digest = hashlib.sha1(password.encode(), usedforsecurity=False).hexdigest().upper()
     request = URLRequest(
         'https://api.pwnedpasswords.com/range/' + digest[:5],
-        headers={'Add-Padding': 'true', 'User-Agent': 'FinanceBlack'},
+        headers={'Add-Padding': 'true', 'User-Agent': 'FinanceDevCore/1.0'},
     )
     try:
         with urlopen(request, timeout=4) as response:

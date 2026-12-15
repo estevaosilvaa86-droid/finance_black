@@ -213,7 +213,7 @@ td { border-top: 1px solid var(--line) }
 #nav b,#nav #more { display: none }
 .green,.paid { color: #60d8b1 }
 .income { background: #60d8b1 }
-.pending { color: #f6c66d }
+.pending { color: #d6c8ff }
 .Investimentos { color: #83baff }
 .metric small.amount { font-size: 12px; margin-top: 6px }
 .metric .icon { color: var(--accent) }

@@ -1,4 +1,4 @@
-# Auditoria de segurança do Finance Black
+# Auditoria de segurança do Finance Dev Core
 
 Data da revisão: 12 de dezembro de 2026, America/Manaus.
 
@@ -90,7 +90,7 @@ O hash legado permanece até o próximo login válido de cada conta. A verifica�
 | HTTPS/HSTS | Feito na aplicação. Validação desta versão no Render pendente | TestClient simulou origem HTTPS e conferiu HSTS, CSP e Secure. O navegador e o cliente Python também usaram TLS real em localhost, com certificado descartável; HSTS foi confirmado. A implantação anterior respondeu por HTTPS no teste de publicação. Os cabeçalhos da revisão atual ainda não estão publicados. |
 | Debug em produção | Feito no código | Teste assertou `app.debug == False` e retornos 404 para OpenAPI, Swagger e ReDoc. O flag é fixo e vale também na configuração de produção. Configuração efetiva da implantação ainda não foi inspecionada. |
 | Logs com dados sensíveis | Feito para eventos da aplicação. Provedor pendente | Logs do teste de sucesso e falha não continham e-mail, senha nem token da sessão. Corpo inválido não teve eco. Os arquivos de deploy desativam o log de URL do Uvicorn. Logs do proxy e do banco em produção não foram auditados. |
-| Uploads | Não se aplica | Rotas e HTML revisados e inventário de rotas conferido por teste. Não há endpoint multipart ou input de arquivo. O Finance Black importa JSON antigo do navegador por API com limite de corpo. |
+| Uploads | Não se aplica | Rotas e HTML revisados e inventário de rotas conferido por teste. Não há endpoint multipart ou input de arquivo. O Finance Dev Core importa JSON antigo do navegador por API com limite de corpo. |
 | Dependências front-end | Não se aplica a bibliotecas de terceiros | HTML e inventário do Git mostram JavaScript e CSS próprios, sem pacotes npm, scripts externos ou CDN de dependências. Auditoria Python se aplica ao servidor. |
 
 ### Repetição no PowerShell
@@ -129,8 +129,8 @@ O teste sobe um cluster PostgreSQL descartável, cria dois bancos fictícios, co
 Para uma operação autorizada, defina `BACKUP_DATABASE_URL`, `BACKUP_RESTORE_URL` e `BACKUP_ENCRYPTION_KEY` por um gerenciador de segredos. Para conexões remotas, use `sslmode=verify-full` e a CA confiável apropriada. Use um usuário de backup dedicado e um usuário separado com permissão de criação no banco de teste. Guarde a chave de criptografia e o arquivo de backup em locais separados, com acesso restrito. Gere a chave com `Fernet.generate_key()` em uma sessão privada e armazene-a sem registrar no terminal compartilhado. Depois da aprovação, configure o agendamento, monitoramento de falhas, retenção e um local independente para armazenar a cópia.
 
 ```powershell
-python backup_postgres.py backup 'backups/finance-black-2026-12-12.backup'
-python backup_postgres.py restore 'backups/finance-black-2026-12-12.backup'
+python backup_postgres.py backup 'backups/finance-dev-core-2026-12-12.backup'
+python backup_postgres.py restore 'backups/finance-dev-core-2026-12-12.backup'
 ```
 
 Crie a pasta de saída antes de executar o backup. Use apenas arquivos produzidos por esta rotina e de origem conhecida. [pg_restore](https://www.postgresql.org/docs/current/app-pgrestore.html) · [Fernet](https://cryptography.io/en/latest/fernet/)
