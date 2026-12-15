@@ -2,21 +2,33 @@
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1"><title>Finance Dev Core - Entrar</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="#070709">
+    <meta name="description" content="Finance Dev Core: controle financeiro da DevCore Tecnologia.">
+    <title>Finance Dev Core - Entrar</title>
     <link rel="icon" href="devcore.svg">
+    <link rel="preload" href="manrope.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="style.css">
   </head>
-  <body>
+  <body class="booting">
+    <div class="boot" aria-hidden="true"><img src="devcore.svg" alt=""><span class="boot-bar"></span></div>
     <div id="login" class="auth-screen">
       <section class="auth-brand">
         <div class="brand"><img src="devcore.svg" alt=""><span>Finance <b>Dev Core</b></span></div>
-        <div>
-          <h1>Controle financeiro com clareza e precisão.</h1>
-          <p>Receitas, despesas e saldo reunidos em um só lugar.</p>
+        <div class="auth-hero">
+          <span class="eyebrow">Plataforma financeira DevCore</span>
+          <h1>Controle financeiro com <em>clareza</em> e precisão.</h1>
+          <p>Receitas, despesas, metas e investimentos reunidos em um só lugar, com a segurança que seus dados exigem.</p>
+          <ul class="features">
+            <li><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M3 18l7-7 4 4 7-10"/></svg>Saldo em tempo real</li>
+            <li><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>Verificação em duas etapas</li>
+            <li><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>Exportação dos seus dados</li>
+          </ul>
           <svg class="spark" viewBox="0 0 440 92" aria-hidden="true">
             <defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#a78bfa" stop-opacity=".28"/><stop offset="1" stop-color="#a78bfa" stop-opacity="0"/></linearGradient></defs>
-            <path fill="url(#fade)" d="M0 74L85 51 144 65 231 30 300 44 427 8V92H0Z"/>
-            <path stroke="#a78bfa" stroke-width="2" fill="none" d="M0 74L85 51 144 65 231 30 300 44 427 8"/><circle cx="427" cy="8" r="5" fill="#c9b8f8"/>
+            <path class="spark-area" fill="url(#fade)" d="M0 74L85 51 144 65 231 30 300 44 427 8V92H0Z"/>
+            <path class="spark-line" pathLength="1" stroke="#a78bfa" stroke-width="2" fill="none" d="M0 74L85 51 144 65 231 30 300 44 427 8"/>
+            <circle class="spark-dot" cx="427" cy="8" r="5" fill="#c9b8f8"/>
           </svg>
         </div>
         <small>Um produto DevCore Tecnologia</small>
@@ -45,6 +57,7 @@
             <button type="button" id="back-login">Voltar ao login</button>
           </form>
           <p id="message" role="alert" aria-live="polite"></p>
+          <p class="auth-legal">Conexão protegida. Sessões inativas são encerradas automaticamente.</p>
         </div>
       </section>
     </div>
@@ -61,11 +74,11 @@
       <main>
         <header>
           <div>
+            <span class="crumb" id="crumb">Painel</span>
             <h1 id="title">Visão geral</h1>
           </div>
           <div class="tools">
             <button class="primary" id="new-entry">Novo lançamento</button>
-
             <button type="button" id="retry-save" hidden>Tentar salvar novamente</button>
             <button id="privacy" aria-pressed="false">Ocultar valores</button><input type="month" id="month" aria-label="Mês de referência">
           </div>
@@ -75,6 +88,17 @@
       </main>
     </div>
     <div id="modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title"></div>
+    <dialog id="confirm" class="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+      <form method="dialog" class="modal-card">
+        <h3 id="confirm-title">Confirmar</h3>
+        <p id="confirm-text"></p>
+        <div class="modal-actions">
+          <button value="cancel" id="confirm-cancel">Cancelar</button>
+          <button value="confirm" id="confirm-ok" class="auth-primary">Confirmar</button>
+        </div>
+      </form>
+    </dialog>
+    <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
     <script src="script.js"></script>
   </body>
 </html>

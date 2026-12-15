@@ -44,15 +44,17 @@ const sections = {
   'Planejamento': ['Metas', 'Investimentos']
 };
 
-function showSaveStatus(message, failed = false, retry = false) {
+function showSaveStatus(message, failed = false, retry = false, saving = false) {
   $('save-status').textContent = message;
   $('save-status').classList.toggle('is-error', failed);
+  $('save-status').classList.toggle('is-saving', saving);
   $('retry-save').hidden = !retry;
 }
 const save = () => {
   const snapshot = JSON.stringify(db);
   pendingSaves++;
-  showSaveStatus('Salvando alterações…');
+  showSaveStatus('Salvando alterações…', false, false, true);
+
   queue = queue.catch(() => {}).then(async () => {
     const r = await fetch('/api/data', {
       method: 'PUT',
@@ -298,6 +300,7 @@ function render() {
   document.title = 'Finance Dev Core - ' + page;
   $('new-entry').hidden = page !== 'Visão geral';
   $('title').textContent = page;
+  $('crumb').textContent = Object.keys(sections).find(section => sections[section].includes(page)) || 'Painel';
   $('nav').innerHTML = Object.entries(sections).map(([section, pages]) => `<div class="nav-group">
     <span class="nav-section">${section}</span>
     ${pages.map(item => `<button type="button" class="${shortcuts[item] ? 'quick' : 'extra'} ${item === page ? 'active' : ''}" data-page="${item}"${item === page ? ' aria-current="page"' : ''}>
@@ -610,7 +613,15 @@ $('privacy').onclick = () => {
   $('privacy').setAttribute('aria-pressed', String(hidden));
   render()
 };
+// Mensagem do cartão de acesso. kind: '' (informativa), 'success' ou 'error'.
+function authMessage(text, kind = '') {
+  const box = $('message');
+  box.classList.toggle('success', kind === 'success');
+  box.classList.toggle('is-error', kind === 'error');
+  box.textContent = text;
+}
 function showMfaField(show) {
+
   const field = $('mfa-field'), input = field.querySelector('input');
   field.hidden = !show;
   input.disabled = !show;
@@ -632,12 +643,11 @@ function setRegistration(creating) {
   $('auth-submit').value = creating ? 'register' : 'login';
   form.action = '/api/' + $('auth-submit').value;
   $('recovery').hidden = creating || !recoveryAvailable;
-  $('message').classList.remove('success');
+  authMessage('');
   password.minLength = creating ? 15 : 6;
   password.autocomplete = creating ? 'new-password' : 'current-password';
   password.value = '';
   if (password.type === 'text') $('toggle-password').click();
-  $('message').textContent = '';
   form.elements.email.focus();
 }
 $('register').onclick = () => setRegistration($('auth-submit').value === 'login');
@@ -667,7 +677,7 @@ function showRecovery(token = '') {
     ? 'Use de 15 a 128 caracteres. Ao salvar, todas as sessões da conta serão encerradas.'
     : 'Informe o e-mail da sua conta para receber um link válido por 15 minutos.';
   $('recover-submit').textContent = resetting ? 'Salvar nova senha' : 'Enviar link';
-  $('message').textContent = '';
+  authMessage('');
   recoveryForm.elements.address.value = $('loginform').elements.email.value;
   $('auth-password').value = '';
   (resetting ? recoveryForm.elements.replacement : recoveryForm.elements.address).focus();
@@ -685,16 +695,14 @@ recoveryForm.onsubmit = async event => {
   event.preventDefault();
   const {address, replacement, repeat} = recoveryForm.elements;
   const resetting = Boolean(resetToken);
-  const message = $('message');
-  message.classList.remove('success');
   if (resetting && replacement.value !== repeat.value) {
-    message.textContent = 'As senhas precisam ser iguais.';
+    authMessage('As senhas precisam ser iguais.', 'error');
     repeat.focus();
     return;
   }
   const payload = resetting ? {token:resetToken, password:replacement.value} : {email:address.value.trim()};
   $('recover-submit').disabled = $('back-login').disabled = true;
-  message.textContent = '';
+  authMessage('');
   try {
     const result = await fetch(recoveryForm.action, {
       method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)
@@ -708,11 +716,10 @@ recoveryForm.onsubmit = async event => {
     if (!result.ok) throw Error('Serviço indisponível. Tente novamente mais tarde ou contate o administrador.');
     if (!resetting) $('loginform').elements.email.value = payload.email;
     returnToLogin();
-    message.classList.add('success');
-    message.textContent = resetting ? 'Senha atualizada. Entre com sua nova senha.'
-      : 'Se houver uma conta com esse e-mail, você receberá um link válido por 15 minutos. Confira também o spam.';
+    authMessage(resetting ? 'Senha atualizada. Entre com sua nova senha.'
+      : 'Se houver uma conta com esse e-mail, você receberá um link válido por 15 minutos. Confira também o spam.', 'success');
   } catch (error) {
-    message.textContent = error instanceof TypeError ? 'Verifique a conexão e tente novamente.' : error.message;
+    authMessage(error instanceof TypeError ? 'Verifique a conexão e tente novamente.' : error.message, 'error');
   } finally {
     $('recover-submit').disabled = $('back-login').disabled = false;
   }
@@ -723,9 +730,10 @@ if (location.hash.startsWith('#reset=')) {
   if (/^[A-Za-z0-9_-]{43}$/.test(token)) showRecovery(token);
   else {
     showRecovery();
-    $('message').textContent = 'Link inválido. Solicite outro.';
+    authMessage('Link inválido. Solicite outro.', 'error');
   }
-} else start();
+  document.body.classList.remove('booting');
+} else start().finally(() => document.body.classList.remove('booting'));
 async function start() {
   try {
     const r = await fetch('/api/data');
@@ -737,12 +745,11 @@ async function start() {
     $('app').hidden = false;
     render();
   } catch {
-    $('message').textContent = 'Servidor indisponível';
+    authMessage('Servidor indisponível. Tente novamente em instantes.', 'error');
   }
 }
 $('loginform').onsubmit = async e => {
   e.preventDefault();
-  $('message').classList.remove('success');
   const a = Object.fromEntries(new FormData(e.target));
   try {
     const creating = $('auth-submit').value === 'register';
@@ -766,16 +773,16 @@ $('loginform').onsubmit = async e => {
     if (!r.ok) throw Error('Não foi possível acessar. Verifique os dados e tente novamente.');
     if (creating) {
       setRegistration(false);
-      $('message').textContent = 'Solicitação recebida. Digite a senha para entrar. Se o e-mail já estava cadastrado, a senha anterior continua válida.';
+      authMessage('Solicitação recebida. Digite a senha para entrar. Se o e-mail já estava cadastrado, a senha anterior continua válida.');
       $('auth-password').focus();
       return;
     }
     e.target.reset();
     showMfaField(false);
-    $('message').textContent = '';
+    authMessage('');
     await start();
   } catch (err) {
-    $('message').textContent = err.message;
+    authMessage(err instanceof TypeError ? 'Verifique a conexão e tente novamente.' : err.message, 'error');
   } finally {
     $('register').disabled = $('auth-submit').disabled = false;
   }
@@ -826,7 +833,7 @@ function leaveApp(message) {
   $('loginform').reset();
   showMfaField(false);
   showSaveStatus('');
-  $('message').textContent = message;
+  authMessage(message);
   $('loginform').elements.email.focus();
 }
 
