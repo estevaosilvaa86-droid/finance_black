@@ -29,8 +29,9 @@ def check_finances(tab, origin):
         tab.locator('#entry button').first.click()
         saved()
 
-    tab.once('dialog', lambda dialog: dialog.accept())
     tab.locator('[data-delete="0"]').click()
+    expect(tab.locator('#confirm')).to_contain_text('Excluir registro')
+    tab.locator('#confirm-ok').click()
     saved()
     expect(tab.locator('[data-record]')).to_have_count(0)
     page('Visão geral')
@@ -75,4 +76,33 @@ def check_finances(tab, origin):
         for name in ['Visão geral', *stored, 'Resumo anual']:
             page(name)
             assert tab.evaluate('document.documentElement.scrollWidth <= innerWidth'), (name, width)
-    print('Financial checks passed: seven modules, totals, status, privacy, reload and 45 layouts.')
+    check_interface(tab, origin, stored)
+    print('Financial checks passed: seven modules, totals, status, privacy, reload, 45 layouts, '
+          'confirmation dialog, modal focus and import guard.')
+
+
+def check_interface(tab, origin, stored):
+    """Diálogo de confirmação, foco do modal e proteção da importação."""
+    tab.set_viewport_size({'width': 1366, 'height': 900})
+    tab.locator('[data-page="Movimentações"]').click()
+    before = tab.locator('[data-record]').count()
+    tab.locator('[data-delete="0"]').click()
+    expect(tab.locator('#confirm')).to_have_attribute('open', '')
+    tab.keyboard.press('Escape')
+    expect(tab.locator('#confirm')).not_to_have_attribute('open', '')
+    expect(tab.locator('[data-record]')).to_have_count(before)
+
+    tab.locator('[data-page="Contas fixas"]').click()
+    opener = tab.locator('[data-details="0"]')
+    opener.click()
+    expect(tab.locator('#modal')).to_be_visible()
+    tab.keyboard.press('Escape')
+    expect(tab.locator('#modal')).to_be_hidden()
+    expect(opener).to_be_focused()
+
+    # Importar só vale para conta vazia: com lançamentos, avisa e não altera nada.
+    tab.evaluate("localStorage.setItem('finance-black-v1', JSON.stringify({Metas:[{Objetivo:'Antiga','Valor alvo':1,'Valor guardado':0}]}))")
+    tab.get_by_role('button', name='Importar dados antigos').click()
+    expect(tab.locator('.toast').last).to_contain_text('sem lançamentos')
+    assert tab.request.get(origin + '/api/data').json() == stored
+    tab.evaluate("localStorage.removeItem('finance-black-v1')")

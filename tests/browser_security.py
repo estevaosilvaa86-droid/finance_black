@@ -49,8 +49,8 @@ def check_security_and_privacy(tab, login):
     tab.get_by_role('button', name='Excluir minha conta').click()
     tab.get_by_label('Senha atual').fill('new-fictional-password')
     tab.locator('#modal').get_by_label('Código de verificação').fill(recovery)
-    tab.once('dialog', lambda dialog: dialog.accept())
     tab.get_by_role('button', name='Excluir conta definitivamente').click()
+    tab.locator('#confirm-ok').click()
     expect(tab.locator('#message')).to_contain_text('Conta excluída')
     assert tab.request.get(tab.url.split('#')[0] + 'api/data').status == 401
 

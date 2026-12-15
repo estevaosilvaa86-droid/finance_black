@@ -26,7 +26,8 @@ const modules = {
   'Resumo anual': null
 };
 let db = {},
-  page = 'Visão geral';
+  page = 'Visão geral',
+  hidden = false; // "Ocultar valores" ativo
 let recoveryAvailable = false; // "Esqueci minha senha" só com envio de e-mail configurado
 const now = new Date();
 $('month').value = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
@@ -103,12 +104,13 @@ function ledger() {
     Descrição: x.Descrição,
     Tipo: 'Receita',
     Categoria: 'Salário',
-    Data: x.Data,
+    Data: String(x.Data ?? ''),
     Valor: x.Valor,
     _module: 'Salário',
     _index: i
   })), ...rows('Movimentações').map((x, i) => ({
     ...x,
+    Data: String(x.Data ?? ''),
     _module: 'Movimentações',
     _index: i
   })), ...payable.flatMap(p => rows(p).map((x, i) => ({
@@ -119,7 +121,7 @@ function ledger() {
     Descrição: x.Descrição || x.Credor || x.Cartão,
     Tipo: 'Despesa',
     Categoria: p,
-    Data: x.Pagamento || x.Vencimento,
+    Data: String(x.Pagamento || x.Vencimento || ''),
     Valor: x.Valor,
     _module: x._module,
     _index: x._index
@@ -138,14 +140,17 @@ function setStatus(mod, idx, next) {
   render();
 }
 
-let modalTimer;
+let modalTimer, modalReturnFocus = null;
 // Mostra o modal; a animação de entrada só toca quando ele estava fechado, não
 // a cada troca de conteúdo (como nas etapas de Segurança e dados).
 function showModal() {
   const m = $('modal');
   clearTimeout(modalTimer);
   m.classList.remove('is-closing');
-  if (m.hidden) replay(m, 'is-opening', 500);
+  if (m.hidden) {
+    replay(m, 'is-opening', 500);
+    if (!m.contains(document.activeElement)) modalReturnFocus = document.activeElement;
+  }
   m.hidden = false;
 }
 
@@ -157,6 +162,10 @@ function closeModal() {
     m.classList.remove('is-closing');
     m.innerHTML = '';
   };
+  // Devolve o foco a quem abriu o modal, se ele ainda existir na tela.
+  const back = modalReturnFocus;
+  modalReturnFocus = null;
+  if (back?.isConnected && !$('app').hidden) back.focus({preventScroll: true});
   clearTimeout(modalTimer);
   if (reducedMotion.matches) return finish();
   m.classList.add('is-closing');
@@ -186,7 +195,7 @@ function totals(month) {
 }
 
 function salaryMonth(month) {
-  return sumReais(rows('Salário').filter(x => x.Data.startsWith(month)), x => x.Valor)
+  return sumReais(rows('Salário').filter(x => String(x.Data ?? '').startsWith(month)), x => x.Valor)
 }
 
 const dateBR = value => esc(value).replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1');
@@ -463,13 +472,25 @@ $('content').onclick = e => {
     $('entry').elements[0].focus();
     return;
   }
-  if (e.target.dataset.delete !== undefined && confirm('Excluir este registro?')) {
+  if (e.target.dataset.delete !== undefined) {
     const deletedIndex = Number(e.target.dataset.delete);
-    db[page].splice(deletedIndex, 1);
-    if (editingIndex === deletedIndex) editingIndex = null;
-    else if (editingIndex !== null && deletedIndex < editingIndex) editingIndex--;
-    save();
-    render();
+    const module = page, record = rows(module)[deletedIndex];
+    if (!record) return;
+    const name = record.Descrição || record.Objetivo || record.Ativo || record.Credor || record.Cartão || 'este registro';
+    askConfirm({
+      title: 'Excluir registro',
+      text: `"${name}" será removido de ${module}. Essa ação não pode ser desfeita.`,
+      confirm: 'Excluir',
+      danger: true
+    }).then(ok => {
+      // A lista pode ter mudado enquanto o diálogo estava aberto.
+      if (!ok || page !== module || rows(module)[deletedIndex] !== record) return;
+      db[module].splice(deletedIndex, 1);
+      if (editingIndex === deletedIndex) editingIndex = null;
+      else if (editingIndex !== null && deletedIndex < editingIndex) editingIndex--;
+      save();
+      render();
+    });
     return;
   }
   if (!e.target.closest('button,select,input,a')) {
@@ -494,7 +515,27 @@ $('modal').onclick = e => {
   setStatus(mod, idx, b.dataset.modalStatus);
   openModal(mod, idx);
 };
+// Mantém o Tab dentro do modal aberto.
+$('modal').addEventListener('keydown', e => {
+  if (e.key !== 'Tab') return;
+  const focusable = [...$('modal').querySelectorAll('button:not(:disabled),input:not(:disabled),select,a[href],[tabindex]:not([tabindex="-1"])')]
+    .filter(el => el.offsetParent !== null);
+  if (!focusable.length) return;
+  const first = focusable[0], last = focusable[focusable.length - 1];
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault();
+    first.focus();
+  }
+});
+// Avisa antes de fechar a aba com alterações ainda não gravadas.
+addEventListener('beforeunload', e => {
+  if (pendingSaves > 0) e.preventDefault();
+});
 document.addEventListener('keydown', e => {
+  if ($('confirm').open) return; // o Esc fecha só o diálogo de confirmação
   if (e.key === 'Escape' && $('nav').classList.contains('expanded')) $('more').click();
   if (e.key === 'Escape' && !$('modal').hidden) closeModal();
 });
@@ -502,7 +543,6 @@ $('new-entry').onclick = () => {
   navigate('Movimentações');
   $('entry').elements[0].focus();
 };
-let hidden = false;
 
 function salarySummary(month) {
   const monthEnd = `${month}-31`;
@@ -604,7 +644,7 @@ function dashboard() {
       _module: p,
       _index: i,
       n: x.Descrição || x.Credor || x.Cartão
-    })).filter(x => status(p, x) !== 'Pago')).sort((a, b) => a.Vencimento.localeCompare(b.Vencimento)).slice(0, 5);
+    })).filter(x => status(p, x) !== 'Pago')).sort((a, b) => String(a.Vencimento ?? '').localeCompare(String(b.Vencimento ?? ''))).slice(0, 5);
   const previous = new Date(Number(year), Number(m.slice(5))-2, 1).toLocaleDateString('sv-SE').slice(0,7);
   const [pr,pd] = totals(previous);
   function change(value, before) {
@@ -645,8 +685,7 @@ function dashboard() {
     <button data-go="Metas">Gerenciar metas</button>
   </section>
   ${salarySummary(m)}
-  <div class="panel"><h3>Fluxo financeiro · ${year}</h3><div class="legend"><span class="green">● Receitas</span> <span class="red">● Despesas</span></div>${months.flat().some(Boolean) ? `<div class="chart">${months.map(([a,b],i)=>`<div class="monthbar" style="--m:${i}"><div class="pair">
-<div class="income" style="height:${a/max*100}%" title="Receitas: ${money(a)}"></div><div class="expense" style="height:${b/max*100}%" title="Despesas: ${money(b)}"></div></div><small>${['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'][i]}</small></div>`).join('')}</div>` : '<p class="muted">Nenhum lançamento neste ano.</p>'}</div>
+  <div class="panel"><h3>Fluxo financeiro · ${year}</h3><div class="legend"><span class="green">● Receitas</span> <span class="red">● Despesas</span></div>${months.flat().some(Boolean) ? `<div class="chart">${months.map(([a,b],i)=>`<div class="monthbar" style="--m:${i}"><div class="pair"><div class="income" style="height:${a/max*100}%" title="Receitas: ${money(a)}"></div><div class="expense" style="height:${b/max*100}%" title="Despesas: ${money(b)}"></div></div><small>${['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'][i]}</small></div>`).join('')}</div>` : '<p class="muted">Nenhum lançamento neste ano.</p>'}</div>
 `;
 }
 
@@ -689,7 +728,44 @@ function authMessage(text, kind = '') {
   if (kind === 'error' && !reducedMotion.matches) replay(box, 'shake', 400);
 
 }
+// Aviso discreto no canto da tela. kind: '' (informativo), 'success' ou 'error'.
+function toast(text, kind = '', duration = 4200) {
+  const item = document.createElement('div');
+  item.className = 'toast' + (kind ? ' is-' + kind : '');
+  item.textContent = text;
+  $('toasts').append(item);
+  setTimeout(() => {
+    if (reducedMotion.matches) return item.remove();
+    item.classList.add('is-leaving');
+    setTimeout(() => item.remove(), 260);
+  }, duration);
+}
+
+// Confirmação no padrão visual do produto, no lugar do confirm() do navegador.
+// Resolve true só quando a pessoa escolhe a ação; Esc e Cancelar resolvem false.
+function askConfirm({title, text, confirm = 'Confirmar', danger = false}) {
+  const dialog = $('confirm');
+  $('confirm-title').textContent = title;
+  $('confirm-text').textContent = text;
+  $('confirm-ok').textContent = confirm;
+  $('confirm-ok').classList.toggle('is-danger', danger);
+  const opener = document.activeElement;
+  dialog.returnValue = '';
+  dialog.showModal();
+  (danger ? $('confirm-cancel') : $('confirm-ok')).focus();
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => {
+      if (opener?.isConnected) opener.focus({preventScroll: true});
+      resolve(dialog.returnValue === 'confirm');
+    }, {once: true});
+  });
+}
+$('confirm').addEventListener('click', e => {
+  if (e.target === $('confirm')) $('confirm').close('cancel');
+});
+
 function showMfaField(show) {
+
 
   const field = $('mfa-field'), input = field.querySelector('input');
   field.hidden = !show;
@@ -871,7 +947,7 @@ $('logout').onclick = async () => {
   try {
     await queue;
   } catch {
-    alert('Existem alterações não salvas. Confira a mensagem do dashboard antes de sair.');
+    toast('Existem alterações não salvas. Confira o aviso no topo do painel antes de sair.', 'error');
     button.disabled = false;
     $('app').inert = false;
     button.textContent = 'Sair da conta';
@@ -1034,7 +1110,12 @@ $('modal').addEventListener('submit', async e => {
       return;
     }
     if (action === 'delete') {
-      if (!confirm('Excluir a conta e todos os dados definitivamente?')) return;
+      if (!await askConfirm({
+        title: 'Excluir conta definitivamente',
+        text: 'Sua conta, todos os lançamentos e o histórico serão apagados. Essa ação não pode ser desfeita.',
+        confirm: 'Excluir conta',
+        danger: true
+      })) return;
       await securityRequest('account/delete', values);
       leaveApp('Conta excluída. Seus dados foram apagados.');
     }
@@ -1050,16 +1131,49 @@ $('modal').addEventListener('submit', async e => {
 // Finance Dev Core. Não aparece na interface: existe só para que quem ainda tem
 // dados locais antigos consiga importá-los. Renomear quebraria essa importação.
 const LEGACY_STORAGE_KEY = 'finance-black-v1';
-$('import').onclick = async () => {
-  if (Object.keys(db).length || !confirm('Importar dados locais antigos para esta conta vazia?')) return;
+// Lê os dados antigos do navegador e só aceita o formato do painel: um objeto
+// cujos valores são listas de registros. Qualquer outra coisa é descartada.
+function legacyData() {
+  let parsed;
   try {
-    db = JSON.parse(localStorage.getItem(LEGACY_STORAGE_KEY) || '{}');
-    save();
-    await queue;
-    render();
-    alert('Importação concluída.');
+    parsed = JSON.parse(localStorage.getItem(LEGACY_STORAGE_KEY) || 'null');
   } catch {
-    alert('Importação não concluída.');
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const data = Object.fromEntries(Object.entries(parsed)
+    .filter(([key, value]) => key in modules && Array.isArray(value) && value.length));
+  return Object.keys(data).length ? data : null;
+}
+
+$('import').onclick = async () => {
+  if (Object.values(db).some(list => Array.isArray(list) && list.length)) {
+    toast('A importação só está disponível para contas ainda sem lançamentos.');
+    return;
+  }
+  const data = legacyData();
+  if (!data) {
+    toast('Nenhum dado antigo foi encontrado neste navegador.');
+    return;
+  }
+  const count = Object.values(data).reduce((total, list) => total + list.length, 0);
+  if (!await askConfirm({
+    title: 'Importar dados antigos',
+    text: `Encontramos ${count} registro${count === 1 ? '' : 's'} salvos neste navegador. Deseja importá-los para esta conta?`,
+    confirm: 'Importar'
+  })) return;
+  const previous = db;
+  db = data;
+  save();
+  try {
+    await queue;
+    lastView = null;
+    render();
+    toast(`Importação concluída: ${count} registro${count === 1 ? '' : 's'}.`, 'success');
+  } catch {
+    db = previous;
+    render();
+    toast('Importação não concluída. Nenhum dado foi alterado.', 'error');
   }
 };
 
