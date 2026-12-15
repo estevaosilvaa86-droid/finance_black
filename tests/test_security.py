@@ -38,7 +38,7 @@ class SecurityTests(unittest.TestCase):
 
     def setUp(self):
         with self.main.engine.begin() as conn:
-            for table in ('auth_attempts', 'sessions', 'accounts'):
+            for table in ('audit_log', 'password_resets', 'auth_attempts', 'sessions', 'accounts'):
                 conn.execute(text(f'DELETE FROM {table}'))
         self.client = self.make_client()
         self.enterContext(patch.object(self.main, 'password_is_breached', return_value=False))
@@ -63,7 +63,56 @@ class SecurityTests(unittest.TestCase):
         for path in ('/docs', '/redoc', '/openapi.json'):
             self.assertEqual(self.client.get(path).status_code, 404)
         routes = {route.path for route in self.main.app.routes}
-        self.assertEqual(routes, {'/api/config', '/api/health', '/api/register', '/api/login', '/api/logout', '/api/data', ''})
+        self.assertEqual(routes, {
+            '/api/config', '/api/health', '/api/register', '/api/login', '/api/logout', '/api/data',
+            '/api/forgot-password', '/api/reset-password', '/api/account', '/api/mfa/setup',
+            '/api/mfa/enable', '/api/mfa/disable', '/api/export', '/api/account/delete', '',
+        })
+
+    @patch.dict(os.environ, RESEND_API_KEY='fake', RESET_EMAIL_FROM='test@example.test')
+    def test_reset_flow(self):
+        import json
+        self.register()
+        self.login()
+        with patch.object(self.main, 'HTTPSConnection') as client:
+            client.return_value.getresponse.return_value.status = 200
+            def request_link():
+                result = self.post('forgot-password', {'email': EMAIL})
+                self.assertEqual(result.status_code, 202)
+                payload = json.loads(client.return_value.request.call_args.kwargs['body'])
+                self.assertEqual(payload['to'], [EMAIL])
+                return payload['text'].split(ORIGIN + '/#reset=')[1].split()[0]
+            unknown = self.post('forgot-password', {'email': 'other@example.test'})
+            self.assertEqual(unknown.status_code, 202)
+            client.return_value.request.assert_not_called()
+            first = request_link()
+            token = request_link()
+            with self.main.engine.connect() as conn:
+                keys = conn.execute(text('SELECT token_hash FROM password_resets')).scalars().all()
+                self.assertIn(self.main.digest(token), keys)
+                self.assertNotIn(token, keys)
+            data = {'token': token, 'password': 'replacement fictional passphrase'}
+            with patch.object(self.main, 'time', return_value=18900):
+                self.assertEqual(self.post('reset-password', data).status_code, 400)
+            self.assertEqual(self.post('reset-password', dict(data, password='short')).status_code, 422)
+            self.assertEqual(self.post('reset-password', data, self.make_client()).status_code, 200)
+            self.assertEqual(self.client.get('/api/data').status_code, 401)
+            for used in (first, token):
+                self.assertEqual(self.post('reset-password', dict(data, token=used)).status_code, 400)
+            self.assertEqual(self.login().status_code, 401)
+            self.assertEqual(self.post('login', {'email':EMAIL, 'password':data['password']}).status_code, 200)
+
+    def test_reset_delivery_failure(self):
+        self.register()
+        with patch.dict(os.environ, RESEND_API_KEY=''):
+            self.assertEqual(self.post('forgot-password', {'email':EMAIL}).status_code, 503)
+        with patch.dict(os.environ, RESEND_API_KEY='fake', RESET_EMAIL_FROM='test@example.test'), \
+                patch.object(self.main, 'send_reset_email', side_effect=OSError()):
+            for _ in range(3):
+                self.assertEqual(self.post('forgot-password', {'email':EMAIL}).status_code, 202)
+            self.assertEqual(self.post('forgot-password', {'email':EMAIL}).status_code, 429)
+            with self.main.engine.connect() as conn:
+                self.assertEqual(conn.execute(text('SELECT count(*) FROM password_resets')).scalar(), 0)
 
     def test_sql_preserves_ordinary_apostrophes(self):
         email = "d'oliveira@example.test"
@@ -259,6 +308,152 @@ class SecurityTests(unittest.TestCase):
         self.assertEqual(save({}, version).status_code, 412)
         self.assertEqual(self.client.get('/api/data').json(), record)
         self.assertEqual(other.get('/api/data').json(), {})
+
+    # ---- Correções da auditoria ------------------------------------------
+
+    def save_dashboard(self, payload, client=None):
+        client = client or self.client
+        version = client.get('/api/data').headers['etag']
+        return client.put('/api/data', json=payload, headers={**HEADERS, 'If-Match': version})
+
+    def test_attacker_cannot_lock_out_the_owner(self):
+        self.register()
+        with patch.object(self.main, 'client_ip_header', 'True-Client-IP'):
+            attacker = {**HEADERS, 'True-Client-IP': '203.0.113.9'}
+            owner = {**HEADERS, 'True-Client-IP': '198.51.100.7'}
+            wrong = {'email': EMAIL, 'password': 'wrong fictional passphrase'}
+            for _ in range(10):
+                self.assertEqual(self.client.post('/api/login', json=wrong, headers=attacker).status_code, 401)
+            self.assertEqual(self.client.post('/api/login', json=wrong, headers=attacker).status_code, 429)
+            right = {'email': EMAIL, 'password': PASSWORD}
+            self.assertEqual(self.client.post('/api/login', json=right, headers=owner).status_code, 200)
+            forged = {**HEADERS, 'True-Client-IP': 'not-an-ip'}
+            self.assertEqual(self.client.post('/api/login', json=wrong, headers=forged).status_code, 401)
+
+    def test_idle_session_expires_but_activity_keeps_it(self):
+        self.register()
+        self.login()
+        self.assertEqual(self.client.get('/api/data').status_code, 200)
+        idle = self.main.utc_now() - self.main.timedelta(seconds=self.main.session_idle_seconds + 1)
+        with self.main.engine.begin() as conn:
+            conn.execute(text('UPDATE sessions SET last_seen=:t'), {'t': idle.isoformat()})
+        self.assertEqual(self.client.get('/api/data').status_code, 401)
+        with self.main.engine.connect() as conn:
+            self.assertEqual(conn.execute(text('SELECT COUNT(*) FROM sessions')).scalar_one(), 0)
+
+    def test_money_rejects_fractions_of_cents(self):
+        self.register()
+        self.login()
+        goal = lambda value: {'Metas': [{'Objetivo': 'Reserva', 'Valor alvo': value, 'Valor guardado': '0'}]}
+        for value in ('10.123', 10.001, '1e-3'):
+            self.assertEqual(self.save_dashboard(goal(value)).status_code, 422, value)
+        for value in ('10.50', '10', 7, '1e3', 10.5):
+            self.assertEqual(self.save_dashboard(goal(value)).status_code, 200, value)
+
+    def test_audit_log_records_who_when_what_without_values(self):
+        self.register()
+        self.login()
+        first = {'Movimentações': [
+            {'Descrição': 'Mercado secreto', 'Tipo': 'Despesa', 'Categoria': 'Casa', 'Data': '2026-01-02', 'Valor': '321.09'},
+        ]}
+        self.assertEqual(self.save_dashboard(first).status_code, 200)
+        edited = {'Movimentações': [dict(first['Movimentações'][0], Valor='400.00')]}
+        self.assertEqual(self.save_dashboard(edited).status_code, 200)
+        self.assertEqual(self.save_dashboard({'Movimentações': []}).status_code, 200)
+        self.post('logout')
+        with self.main.engine.connect() as conn:
+            rows = conn.execute(text('SELECT email, at, action, details FROM audit_log ORDER BY id')).all()
+        self.assertEqual([r.action for r in rows], ['login', 'dados_alterados', 'dados_alterados', 'dados_alterados', 'logout'])
+        self.assertTrue(all(r.email == EMAIL and r.at for r in rows))
+        self.assertIn('"incluidos": 1', rows[1].details)
+        self.assertIn('"alterados": 1', rows[2].details)
+        self.assertIn('"excluidos": 1', rows[3].details)
+        joined = ' '.join(r.details for r in rows)
+        for secret in ('Mercado secreto', '321.09', '400.00', PASSWORD):
+            self.assertNotIn(secret, joined)
+
+    def test_export_and_account_deletion(self):
+        self.register()
+        self.register('other@example.test')
+        self.login()
+        record = {'Metas': [{'Objetivo': 'Reserva', 'Valor alvo': '100', 'Valor guardado': '3'}]}
+        self.assertEqual(self.save_dashboard(record).status_code, 200)
+        exported = self.client.get('/api/export')
+        self.assertEqual(exported.status_code, 200)
+        self.assertIn('attachment', exported.headers['content-disposition'])
+        body = exported.json()
+        self.assertEqual(body['conta']['email'], EMAIL)
+        self.assertEqual(body['dados'], record)
+        self.assertIn('login', [h['acao'] for h in body['historico']])
+        self.assertNotIn('password', exported.text)
+        self.assertEqual(self.post('account/delete', {'password': 'wrong fictional passphrase'}).status_code, 403)
+        self.assertEqual(self.post('account/delete', {'password': PASSWORD}).status_code, 200)
+        self.assertEqual(self.client.get('/api/data').status_code, 401)
+        self.assertEqual(self.login().status_code, 401)
+        with self.main.engine.connect() as conn:
+            self.assertEqual(conn.execute(text('SELECT email FROM accounts')).scalars().all(), ['other@example.test'])
+            self.assertEqual(conn.execute(text('SELECT COUNT(*) FROM audit_log WHERE email=:e'), {'e': EMAIL}).scalar_one(), 0)
+
+    def test_two_factor_authentication(self):
+        import pyotp
+        from cryptography.fernet import Fernet
+        self.enterContext(patch.dict(os.environ, TOTP_ENCRYPTION_KEY=Fernet.generate_key().decode()))
+        moment = 1_800_000_000  # relógio fixo: o teste não depende da virada de 30 s
+        self.enterContext(patch('mfa.time', return_value=moment))
+        self.register()
+        self.login()
+        self.assertEqual(self.client.get('/api/account').json()['mfa_enabled'], False)
+        self.assertEqual(self.post('mfa/setup', {'password': 'wrong fictional passphrase'}).status_code, 403)
+        setup = self.post('mfa/setup', {'password': PASSWORD})
+        self.assertEqual(setup.status_code, 200)
+        self.assertTrue(setup.json()['qr'].startswith('<svg'))
+        secret = setup.json()['secret']
+        with self.main.engine.connect() as conn:
+            stored = conn.execute(text('SELECT totp_pending FROM accounts WHERE email=:e'), {'e': EMAIL}).scalar_one()
+        self.assertNotIn(secret, stored)
+        self.assertEqual(self.post('mfa/enable', {'code': '000000'}).status_code, 422)
+        totp = pyotp.TOTP(secret)
+        enabled = self.post('mfa/enable', {'code': totp.at(moment)})
+        self.assertEqual(enabled.status_code, 200)
+        recovery = enabled.json()['recovery_codes']
+        self.assertEqual(len(recovery), 8)
+
+        fresh = self.make_client()
+        missing = self.login(client=fresh)
+        self.assertEqual((missing.status_code, missing.headers.get('x-mfa-required')), (401, 'true'))
+        bad = self.post('login', {'email': EMAIL, 'password': PASSWORD, 'code': '123456'}, fresh)
+        self.assertEqual(bad.status_code, 401)
+        wrong_password = self.post('login', {'email': EMAIL, 'password': 'wrong fictional passphrase', 'code': totp.at(moment + 30)}, fresh)
+        self.assertEqual((wrong_password.status_code, wrong_password.headers.get('x-mfa-required')), (401, None))
+        # O código já usado na ativação não pode ser reaproveitado.
+        replay = self.post('login', {'email': EMAIL, 'password': PASSWORD, 'code': totp.at(moment)}, fresh)
+        self.assertEqual(replay.status_code, 401)
+        later = totp.at(moment + 30)
+        self.assertEqual(self.post('login', {'email': EMAIL, 'password': PASSWORD, 'code': later}, fresh).status_code, 200)
+        recovered = self.make_client()
+        self.assertEqual(self.post('login', {'email': EMAIL, 'password': PASSWORD, 'code': recovery[0]}, recovered).status_code, 200)
+        self.assertEqual(self.post('login', {'email': EMAIL, 'password': PASSWORD, 'code': recovery[0]}, self.make_client()).status_code, 401)
+
+        # Chave perdida: TOTP fica indisponível, mas o código de recuperação ainda entra.
+        with patch.dict(os.environ, TOTP_ENCRYPTION_KEY=''):
+            self.assertEqual(self.post('login', {'email': EMAIL, 'password': PASSWORD, 'code': totp.at(moment + 30)}, self.make_client()).status_code, 503)
+            self.assertEqual(self.post('login', {'email': EMAIL, 'password': PASSWORD, 'code': recovery[2]}, self.make_client()).status_code, 200)
+        self.assertEqual(self.post('mfa/disable', {'password': PASSWORD}).status_code, 401)
+        self.assertEqual(self.post('mfa/disable', {'password': PASSWORD, 'code': recovery[1]}).status_code, 200)
+        with self.main.engine.begin() as conn:  # o teste já passou de 10 logins da mesma origem
+            conn.execute(text('DELETE FROM auth_attempts'))
+        self.assertEqual(self.login(client=self.make_client()).status_code, 200)
+        with self.main.engine.connect() as conn:
+            actions = conn.execute(text('SELECT action FROM audit_log')).scalars().all()
+        for action in ('2fa_ativado', 'codigo_recuperacao_usado', '2fa_desativado'):
+            self.assertIn(action, actions)
+
+    def test_two_factor_unavailable_without_key(self):
+        self.enterContext(patch.dict(os.environ, TOTP_ENCRYPTION_KEY=''))
+        self.register()
+        self.login()
+        self.assertEqual(self.client.get('/api/account').json()['mfa_available'], False)
+        self.assertEqual(self.post('mfa/setup', {'password': PASSWORD}).status_code, 503)
 
 
 if __name__ == '__main__':

@@ -39,3 +39,31 @@ Use `render.original.yaml` para a branch `main` e informe `DATABASE_URL` no pain
 
 - [HTTPS no FastAPI](https://fastapi.tiangolo.com/pt/deployment/https/)
 - [Backup e restauração no PostgreSQL](https://www.postgresql.org/docs/current/backup.html)
+
+## Recuperação de senha por e-mail
+
+No [Resend](https://resend.com/domains), verifique o domínio do remetente. Crie uma chave com permissão de envio limitada ao domínio. Desative o rastreamento de cliques para preservar o link de recuperação.
+
+Configure no ambiente do serviço web do Render ou no arquivo local `.env` e reinicie o processo.
+
+- `RESEND_API_KEY` recebe a chave secreta de envio. Não a salve no Git.
+- `RESET_EMAIL_FROM` recebe um endereço do domínio verificado, como `acesso@seudominio.com.br`.
+- `APP_ORIGIN` deve ser a origem exata do painel, em HTTPS em produção. Um endereço localhost só serve para testes na própria máquina.
+
+O servidor cria a tabela password_resets ao iniciar. Sem configuração, o pedido retorna 503. Com a configuração presente, a resposta é genérica e o envio ocorre em segundo plano. Em caso de falha, procure reset_delivery_failed nos logs e confira os eventos no Resend. Teste com uma conta própria, confira o spam e confirme o acesso com a nova senha. O link vale 15 minutos e a troca encerra todas as sessões da conta.
+
+## Atualização de segurança (migração, usuário restrito e 2FA)
+
+Faça nesta ordem. Nenhum passo apaga dados.
+
+1. **Backup.** Com a URL do dono do banco, rode `python backup_postgres.py backup` (veja AUDITORIA_SEGURANCA.md, seção 1) e confira que o arquivo cifrado foi gerado.
+2. **Migração.** `MIGRATION_DATABASE_URL=<URL do dono> python migrate_schema.py` mostra o que falta. Depois rode o mesmo comando com `--apply`.
+3. **Usuário restrito.** Gere uma senha com `python -c "import secrets; print(secrets.token_urlsafe(32))"`, troque o marcador em `sql/usuario_restrito.sql` só na hora de colar (não salve) e rode o SQL no SQL Editor do Neon, conectado como `neondb_owner`.
+4. **Render, em Environment:**
+   - `DATABASE_URL`: troque usuário e senha por `finance_app` e pela senha nova, e mantenha host, banco, `sslmode=require` e `channel_binding=require`. O `channel_binding` amarra a autenticação ao certificado do servidor e impede interceptação. Não use `sslrootcert=system`: no Windows ele não encontrou a CA do Neon, e no Render pode derrubar a conexão.
+   - `TOTP_ENCRYPTION_KEY`: gere com `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
+   - `CLIENT_IP_HEADER=True-Client-IP` e `SESSION_IDLE_MINUTES=30`.
+5. **Deploy e teste.** Entre, salve um lançamento, ative 2FA em "Segurança e dados", saia e entre de novo com o código.
+6. **Troque a senha do `neondb_owner`** no painel do Neon (Roles > Reset password) e atualize-a onde você guarda a URL de administração.
+
+Observação sobre o backup do Neon: o dump traz a opção `pg_attver`, que só o Neon entende. A restauração no próprio Neon funciona direto. Para restaurar num PostgreSQL comum (teste de restauração), gere o SQL com `pg_restore -f -`, remova as linhas com `pg_attver` e aplique com `psql`. Em 15/12/2026 o backup de produção foi restaurado assim, e as 3 contas conferiram idênticas.

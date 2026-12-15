@@ -21,11 +21,14 @@ class PasswordCapacityError(Exception):
 
 
 _password_slots = BoundedSemaphore(2)
+# Espera curta por uma vaga: picos legítimos aguardam em vez de receber 503,
+# e o limite continua protegendo a memória do servidor.
+password_wait_seconds = 2.0
 
 
 @contextmanager
 def password_slot():
-    if not _password_slots.acquire(blocking=False):
+    if not _password_slots.acquire(timeout=password_wait_seconds):
         raise PasswordCapacityError
     try:
         yield
@@ -72,6 +75,12 @@ def password_is_breached(password):
         raise RuntimeError('Password screening unavailable') from error
 
 
+JSON_PATHS = frozenset({
+    '/api/login', '/api/register', '/api/forgot-password', '/api/reset-password', '/api/data',
+    '/api/mfa/setup', '/api/mfa/enable', '/api/mfa/disable', '/api/account/delete',
+})
+
+
 class RequestSecurity:
     def __init__(self, app, origin, secure):
         self.app = app
@@ -115,7 +124,7 @@ class RequestSecurity:
             return await reject(403)
         path = scope['path']
         limit = 2_000_000 if path == '/api/data' else 4096
-        if path in {'/api/login', '/api/register', '/api/data'}:
+        if path in JSON_PATHS:
             media_type = request.headers.get('content-type', '').partition(';')[0].strip().lower()
             if media_type != 'application/json':
                 return await reject(415)

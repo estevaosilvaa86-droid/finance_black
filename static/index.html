@@ -13,6 +13,11 @@
         <div>
           <h1>Controle financeiro com clareza e precisão.</h1>
           <p>Receitas, despesas e saldo reunidos em um só lugar.</p>
+          <svg class="spark" viewBox="0 0 440 92" aria-hidden="true">
+            <defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#a78bfa" stop-opacity=".28"/><stop offset="1" stop-color="#a78bfa" stop-opacity="0"/></linearGradient></defs>
+            <path fill="url(#fade)" d="M0 74L85 51 144 65 231 30 300 44 427 8V92H0Z"/>
+            <path stroke="#a78bfa" stroke-width="2" fill="none" d="M0 74L85 51 144 65 231 30 300 44 427 8"/><circle cx="427" cy="8" r="5" fill="#c9b8f8"/>
+          </svg>
         </div>
         <small>Um produto DevCore Tecnologia</small>
       </section>
@@ -20,12 +25,24 @@
         <div class="auth-card">
           <h2 id="auth-title">Entrar</h2>
           <p id="auth-help">Acesse sua conta para continuar.</p>
-          <button type="button" class="auth-register" id="register" hidden>Criar conta</button>
-          <form id="loginform" method="post" action="/api/login">
+          <div id="access"><form id="loginform" method="post" action="/api/login">
             <label>E-mail<input name="email" type="email" autocomplete="email" placeholder="voce@empresa.com" required></label>
-            <label>Senha<input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" placeholder="Sua senha" required></label>
-            <button type="button" id="toggle-password" class="auth-toggle" aria-pressed="false">Mostrar senha</button>
+            <div class="password"><label>Senha<input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" placeholder="Sua senha" required></label>
+            <button type="button" id="toggle-password" class="auth-toggle" aria-pressed="false" aria-label="Mostrar senha"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M3 3L21 21"/></svg></button></div>
+            <label id="mfa-field" hidden>Código de verificação<input name="code" inputmode="text" autocomplete="one-time-code" maxlength="20" placeholder="6 dígitos ou código de recuperação" disabled required></label>
             <button class="auth-primary" id="auth-submit" value="login">Entrar</button>
+          </form>
+          <button type="button" id="recovery" class="link">Esqueci minha senha</button>
+          <button type="button" class="auth-register" id="register" hidden>Criar conta</button>
+          </div>
+          <form id="recover-form" method="post" action="/api/forgot-password" hidden>
+            <label id="recover-address">Endereço cadastrado<input name="address" type="email" autocomplete="email" maxlength="254" required></label>
+            <fieldset id="new-secret" disabled hidden>
+              <label>Nova senha<input name="replacement" type="password" autocomplete="new-password" minlength="15" maxlength="128" required></label>
+              <label>Confirme a nova senha<input name="repeat" type="password" autocomplete="new-password" minlength="15" maxlength="128" required></label>
+            </fieldset>
+            <button id="recover-submit" class="auth-primary">Enviar link</button>
+            <button type="button" id="back-login">Voltar ao login</button>
           </form>
           <p id="message" role="alert" aria-live="polite"></p>
         </div>
@@ -37,6 +54,7 @@
         <nav id="nav" aria-label="Módulos financeiros"></nav>
         <div class="sidebar-session">
           <button id="import">Importar dados antigos</button>
+          <button type="button" id="account-security">Segurança e dados</button>
           <button type="button" id="logout">Sair da conta</button>
         </div>
       </aside>

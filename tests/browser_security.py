@@ -11,6 +11,49 @@ from urllib.request import urlopen
 from playwright.sync_api import sync_playwright, expect
 from financial_flows import check_finances
 
+
+def check_security_and_privacy(tab, login):
+    """2FA pela interface, login com código, exportação e exclusão da conta."""
+    import json, pyotp
+    tab.set_viewport_size({'width': 1366, 'height': 900})
+    tab.get_by_role('button', name='Segurança e dados').click()
+    expect(tab.locator('#modal')).to_contain_text('Desativada')
+    tab.get_by_role('button', name='Ativar verificação em duas etapas').click()
+    tab.get_by_label('Senha atual').fill('new-fictional-password')
+    tab.get_by_role('button', name='Continuar').click()
+    expect(tab.locator('.qr svg')).to_be_visible()
+    totp = pyotp.TOTP(tab.locator('.secret-key').inner_text().strip())
+    tab.get_by_label('Código de 6 dígitos').fill(totp.now())
+    tab.get_by_role('button', name='Ativar', exact=True).click()
+    expect(tab.locator('.recovery-codes li')).to_have_count(8)
+    recovery = tab.locator('.recovery-codes li').first.inner_text().strip()
+    tab.get_by_role('button', name='Já guardei os códigos').click()
+    expect(tab.locator('#modal')).to_contain_text('Ativa')
+    tab.locator('[data-modal-close]').click()
+    tab.get_by_role('button', name='Sair da conta').click()
+    expect(tab.locator('#login')).to_be_visible()
+    tab.get_by_label('E-mail').fill('test@example.test')
+    tab.locator('#auth-password').fill('new-fictional-password')
+    tab.get_by_role('button', name='Entrar', exact=True).click()
+    expect(tab.locator('#mfa-field')).to_be_visible()
+    expect(tab.locator('#message')).to_contain_text('autenticador')
+    tab.locator('#mfa-field input').fill(totp.at(time.time() + 30))
+    tab.get_by_role('button', name='Entrar', exact=True).click()
+    expect(tab.locator('#app')).to_be_visible()
+    tab.get_by_role('button', name='Segurança e dados').click()
+    with tab.expect_download() as download:
+        tab.get_by_role('button', name='Exportar meus dados').click()
+    exported = json.loads(Path(download.value.path()).read_text(encoding='utf-8'))
+    assert exported['conta']['email'] == 'test@example.test'
+    assert exported['dados'] and exported['historico']
+    tab.get_by_role('button', name='Excluir minha conta').click()
+    tab.get_by_label('Senha atual').fill('new-fictional-password')
+    tab.locator('#modal').get_by_label('Código de verificação').fill(recovery)
+    tab.once('dialog', lambda dialog: dialog.accept())
+    tab.get_by_role('button', name='Excluir conta definitivamente').click()
+    expect(tab.locator('#message')).to_contain_text('Conta excluída')
+    assert tab.request.get(tab.url.split('#')[0] + 'api/data').status == 401
+
 def test_certificate(directory):
     private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'Finance Black localhost test')])
@@ -41,7 +84,21 @@ with tempfile.TemporaryDirectory() as tmp:
     tls = ssl.create_default_context(cafile=str(cert))
     path = Path(tmp, 'test.db').as_posix()
     env = dict(os.environ, DATABASE_URL=f'sqlite:///{path}', APP_ORIGIN=origin, COOKIE_SECURE='true', APP_ENV='development', SCREEN_PASSWORDS='false')
-    server = subprocess.Popen([sys.executable, '-m', 'uvicorn', 'main:app', '--port', str(port), '--log-level', 'error', '--ssl-certfile', str(cert), '--ssl-keyfile', str(key)], env=env)
+    inbox = Path(tmp, 'reset-link.txt')
+    env.update(RESEND_API_KEY='fake', RESET_EMAIL_FROM='test@example.test', TEST_INBOX=str(inbox))
+    from cryptography.fernet import Fernet
+    env.update(TOTP_ENCRYPTION_KEY=Fernet.generate_key().decode())
+    # Replace only the transport, so the browser exercises the real recovery endpoints.
+    server_code = """
+import os, sys, uvicorn, main
+from pathlib import Path
+def capture(email, token):
+    assert email == 'test@example.test'
+    Path(os.environ['TEST_INBOX']).write_text(main.configured_origin + '/#reset=' + token)
+main.send_reset_email = capture
+uvicorn.run(main.app, port=int(sys.argv[1]), log_level='error', ssl_certfile=sys.argv[2], ssl_keyfile=sys.argv[3])
+"""
+    server = subprocess.Popen([sys.executable, '-c', server_code, str(port), str(cert), str(key)], env=env)
     try:
         for _ in range(50):
             try:
@@ -60,9 +117,9 @@ with tempfile.TemporaryDirectory() as tmp:
             tab.on('pageerror', lambda error: errors.append(str(error)))
             tab.on('console', lambda message: errors.append(message.text) if 'Content Security Policy' in message.text else None)
             tab.goto(origin)
-            def login():
+            def login(password='new-fictional-password'):
                 tab.get_by_label('E-mail').fill('test@example.test')
-                tab.locator('#auth-password').fill('fictional-password')
+                tab.locator('#auth-password').fill(password)
                 tab.get_by_role('button', name='Entrar', exact=True).click()
                 expect(tab.locator('#app')).to_be_visible()
             tab.get_by_role('button', name='Criar conta').click()
@@ -71,6 +128,25 @@ with tempfile.TemporaryDirectory() as tmp:
             tab.locator('#auth-password').fill('fictional-password')
             tab.get_by_role('button', name='Confirmar cadastro').click()
             expect(tab.locator('#message')).to_contain_text('Solicitação recebida')
+            tab.locator('#recovery').click()
+            tab.locator('[name="address"]').fill('test@example.test')
+            tab.locator('#recover-submit').click()
+            expect(tab.locator('#message')).to_contain_text('15 minutos')
+            for _ in range(50):
+                if inbox.exists() and inbox.stat().st_size:
+                    break
+                time.sleep(.1)
+            tab.goto('about:blank')
+            tab.goto(inbox.read_text())
+            expect(tab.locator('#new-secret')).to_be_visible()
+            assert '#' not in tab.url
+            tab.locator('[name="replacement"]').fill('new-fictional-password')
+            tab.locator('[name="repeat"]').fill('another-fictional-password')
+            tab.locator('#recover-submit').click()
+            expect(tab.locator('#message')).to_contain_text('iguais')
+            tab.locator('[name="repeat"]').fill('new-fictional-password')
+            tab.locator('#recover-submit').click()
+            expect(tab.locator('#message')).to_contain_text('Senha atualizada')
             login()
             tab.locator('[data-page="Movimentações"]').click()
             tab.locator('[name="Descrição"]').fill('Café')
@@ -102,6 +178,7 @@ with tempfile.TemporaryDirectory() as tmp:
             assert tab.evaluate('document.documentElement.scrollWidth === innerWidth')
             expect(tab.get_by_role('button', name='Sair da conta')).to_be_visible()
             check_finances(tab, origin)
+            check_security_and_privacy(tab, login)
             assert not errors, errors
             browser.close()
         print('Browser checks passed: register, log in, add, search, filter, edit, sign out, log in again, literal markup, mobile width, TLS and HSTS.')

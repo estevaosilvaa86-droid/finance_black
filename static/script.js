@@ -10,6 +10,10 @@ const $ = id => document.getElementById(id),
     '"': '&quot;',
     "'": '&#39;'
   } [c]));
+// Somas em centavos inteiros: evita o erro de arredondamento do ponto flutuante
+// (0,1 + 0,2 ≠ 0,3). Só a conversão final volta para reais.
+const cents = v => Math.round(Number(v) * 100),
+  sumReais = (list, pick) => list.reduce((total, x) => total + cents(pick(x)), 0) / 100;
 const modules = {
   'Visão geral': null,
   'Salário': ['Descrição', 'Data', 'Valor'],
@@ -61,6 +65,11 @@ const save = () => {
       const conflict = Error('O dashboard mudou em outra sessão. Anote suas alterações antes de recarregar a página.');
       conflict.status = 412;
       throw conflict;
+    }
+    if (r.status === 401) {
+      const expired = Error('Sua sessão expirou por inatividade. Recarregue a página e entre novamente; a última alteração não foi salva.');
+      expired.status = 401;
+      throw expired;
     }
     if (!r.ok) {
       const failure = Error('Não foi possível salvar as alterações.');
@@ -140,7 +149,7 @@ function openModal(mod, idx) {
   const cur = status(mod, x),
     title = x.Descrição || x.Credor || x.Cartão || mod,
     dt = x.Data || x.Vencimento || '';
-  $('modal').innerHTML = `<div class="modal-card"><div class="modal-head"><div><small>${esc(mod.toUpperCase())}</small><h3 id="modal-title">${esc(title)}</h3></div><span class="status ${cur==='Pago'?'paid':'pending'}">${esc(cur)}</span></div><div class="modal-details">${x.Cartão&&x.Descrição?`<div class="modal-row"><span>Cartão</span><strong>${esc(x.Cartão)}</strong></div>`:''}${x.Categoria?`<div class="modal-row"><span>Categoria</span><strong>${esc(x.Categoria)}</strong></div>`:''}${x.Tipo?`<div class="modal-row"><span>Tipo</span><strong>${esc(x.Tipo)}</strong></div>`:''}${dt?`<div class="modal-row"><span>${x.Vencimento?'Vencimento':'Data'}</span><strong>${esc(dt)}</strong></div>`:''}${x.Pagamento?`<div class="modal-row"><span>Pagamento</span><strong>${esc(x.Pagamento)}</strong></div>`:''}<div class="modal-row"><span>Valor</span><strong class="amount">${money(x.Valor)}</strong></div></div><div class="status-switch"><button type="button" data-modal-status="Pendente" class="${cur==='Pendente'?'active pending':''}">Pendente</button><button type="button" data-modal-status="Pago" class="${cur==='Pago'?'active paid':''}">Pago</button></div><button type="button" class="modal-close" data-modal-close>Fechar</button></div>`;
+  $('modal').innerHTML = `<div class="modal-card"><div class="modal-head"><div><small>${esc(mod.toUpperCase())}</small><h3 id="modal-title">${esc(title)}</h3></div><span class="status ${cur==='Pago'?'paid':'pending'}">${esc(cur)}</span></div><div class="modal-details">${x.Cartão&&x.Descrição?`<div class="modal-row"><span>Cartão</span><strong>${esc(x.Cartão)}</strong></div>`:''}${x.Categoria?`<div class="modal-row"><span>Categoria</span><strong>${esc(x.Categoria)}</strong></div>`:''}${x.Tipo?`<div class="modal-row"><span>Tipo</span><strong>${esc(x.Tipo)}</strong></div>`:''}${dt?`<div class="modal-row"><span>${x.Vencimento?'Vencimento':'Data'}</span><strong>${dateBR(dt)}</strong></div>`:''}${x.Pagamento?`<div class="modal-row"><span>Pagamento</span><strong>${dateBR(x.Pagamento)}</strong></div>`:''}<div class="modal-row"><span>Valor</span><strong class="amount">${money(x.Valor)}</strong></div></div><div class="status-switch"><button type="button" data-modal-status="Pendente" class="${cur==='Pendente'?'active pending':''}">Pendente</button><button type="button" data-modal-status="Pago" class="${cur==='Pago'?'active paid':''}">Pago</button></div><button type="button" class="modal-close" data-modal-close>Fechar</button></div>`;
   $('modal').dataset.mod = mod;
   $('modal').dataset.idx = String(idx);
   $('modal').hidden = false;
@@ -150,18 +159,35 @@ function totals(month) {
   let r = 0,
     d = 0;
   ledger().filter(x => x.Data.startsWith(month)).forEach(x => {
-    if (x.Tipo === 'Receita') r += Number(x.Valor);
-    else d += Number(x.Valor)
+    if (x.Tipo === 'Receita') r += cents(x.Valor);
+    else d += cents(x.Valor)
   });
-  return [r, d]
+  return [r / 100, d / 100]
 }
 
 function salaryMonth(month) {
-  return rows('Salário').filter(x => x.Data.startsWith(month)).reduce((a, x) => a + Number(x.Valor), 0)
+  return sumReais(rows('Salário').filter(x => x.Data.startsWith(month)), x => x.Valor)
 }
 
-function metric(label, value, color) {
-  return `<div class="metric"><small>${label}</small><strong class="${color}">${money(value)}</strong></div>`
+const dateBR = value => esc(value).replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1');
+const paths = {
+  'Visão geral':'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  'Resumo anual':'M3 21h18M5 17v-5M12 17V3M19 17V8',
+  'Salário':'M3 7h18v13H3zM3 7l14-4v4M21 12h-6v4h6',
+  'Movimentações':'M3 7h18l-4-4M21 17H3l4 4',
+  'Cartões':'M2 5h20v14H2zM2 10h20M6 15h4',
+  'Contas fixas':'M3 5h18v16H3zM3 10h18M8 3v4M16 3v4M8 15h3',
+  'Dívidas':'M5 3h14v18l-4-2-3 2-3-2-4 2zM9 8h6M9 13h4',
+  'Metas':'M20 12a8 8 0 1 1-8-8M16 12a4 4 0 1 1-4-4M12 12l9-9M21 7V3h-4',
+  'Investimentos':'M3 18l7-7 4 4 7-10M15 5h6v6',
+  Mais:'M3 6h18M3 12h18M3 18h18',
+  green:'M5 19L19 5M6 5h13v13', red:'M5 5l14 14M6 19h13V6'
+};
+const icon = key => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[key] || paths.Salário}"/></svg>`;
+const shortcuts = {'Visão geral':'Início','Movimentações':'Lançamentos','Contas fixas':'Contas','Metas':'Metas'};
+
+function metric(label, value, color, note = '') {
+  return `<div class="metric"><small>${icon(color)}${label}</small><strong class="${color}">${money(value)}</strong>${note}</div>`
 }
 
 function annual() {
@@ -216,7 +242,7 @@ function renderRecords(fields, hint) {
           ${options.map(value => `<option ${current === value ? 'selected' : ''}>${value}</option>`).join('')}
         </select></td>`;
       }
-      return `<td>${field.includes('Valor') ? money(record[field]) : esc(record[field])}</td>`;
+      return `<td>${field.includes('Valor') ? money(record[field]) : ['Data','Vencimento'].includes(field) ? dateBR(record[field]) : esc(record[field])}</td>`;
     });
     return `<tr data-record="${index}">
       ${cells.join('')}
@@ -258,7 +284,7 @@ function filterRecords() {
   let visible = 0;
   document.querySelectorAll('[data-record]').forEach(element => {
     const entry = entries[Number(element.dataset.record)];
-    const matches = Object.values(entry).some(value => normalize(value).includes(query));
+    const matches = Object.values(entry).some(value => normalize(value).includes(query) || dateBR(value).includes(query));
     const selectedValue = modules[page].includes('Status') ? status(page, entry) : entry.Tipo;
     element.hidden = !matches || (recordFilter !== '' && recordFilter !== selectedValue);
     if (!element.hidden) visible++;
@@ -273,10 +299,12 @@ function render() {
   $('title').textContent = page;
   $('nav').innerHTML = Object.entries(sections).map(([section, pages]) => `<div class="nav-group">
     <span class="nav-section">${section}</span>
-    ${pages.map(item => `<button type="button" class="${item === page ? 'active' : ''}" data-page="${item}"${item === page ? ' aria-current="page"' : ''}>
-      <span>${item}</span>
+    ${pages.map(item => `<button type="button" class="${shortcuts[item] ? 'quick' : 'extra'} ${item === page ? 'active' : ''}" data-page="${item}"${item === page ? ' aria-current="page"' : ''}>
+      ${icon(item)}<span>${item}</span><b>${shortcuts[item] || item}</b>
     </button>`).join('')}
   </div>`).join('');
+  $('nav').classList.remove('expanded');
+  $('nav').insertAdjacentHTML('beforeend', `<button id="more" aria-expanded="false" class="${shortcuts[page]?'':'active'}">${icon('Mais')}Mais</button>`);
   let html;
   if (page === 'Visão geral') {
     html = dashboard();
@@ -286,12 +314,20 @@ function render() {
     let fields = modules[page];
     const m = $('month').value,
       salMonth = page === 'Salário' ? salaryMonth(m) : 0,
-      salAll = page === 'Salário' ? rows('Salário').reduce((s, x) => s + Number(x.Valor), 0) : 0,
+      salAll = page === 'Salário' ? sumReais(rows('Salário'), x => x.Valor) : 0,
       hint = page === 'Salário' ? 'Registre os valores recebidos do seu salário. Eles entram automaticamente nas receitas e no saldo.' : page === 'Movimentações' ? 'Registre entradas e saídas já realizadas para atualizar o saldo e o resultado mensal.' : payable.includes(page) ? 'Clique no item ou altere o status na tabela. Apenas registros pagos entram no saldo. Não duplique pagamentos em Movimentações.' : '';
     const salary = page === 'Salário' ? `<div class="cards">${metric('Salário no mês', salMonth, 'green')}${metric('Total de salários', salAll, 'accent')}</div>` : '';
     html = salary + renderRecords(fields, hint);
+    if (page === 'Metas' && rows(page).length) {
+      html = `<section class="goal-list">${rows(page).map((goal,i) =>
+        `<div class="panel">${goalProgress(goal)}<button data-edit="${i}">Atualizar meta</button></div>`).join('')}</section>` + html;
+    }
   }
   $('content').innerHTML = html;
+  for (const table of $('content').querySelectorAll('table')) {
+    const labels = [...table.querySelectorAll('th')].map(th => th.textContent);
+    table.querySelectorAll('tbody td').forEach(td => td.dataset.label = labels[td.cellIndex]);
+  }
   document.body.classList.toggle('private', hidden);
   const form = $('entry');
   if (!form) return;
@@ -327,10 +363,16 @@ function render() {
   };
 }
 $('nav').onclick = e => {
+  if (e.target.closest('#more')) {
+    $('more').setAttribute('aria-expanded', String($('nav').classList.toggle('expanded')));
+    return;
+  }
   let b = e.target.closest('[data-page]');
   if (b) {
     navigate(b.dataset.page);
-    $('nav').querySelector('[aria-current="page"]').focus();
+    const active = $('nav').querySelector('[aria-current="page"]');
+    (active.offsetWidth ? active : $('more')).focus({preventScroll:true});
+    window.scrollTo(0,0);
   }
 };
 $('content').onclick = e => {
@@ -339,8 +381,9 @@ $('content').onclick = e => {
     $('entry')?.elements[0].focus();
     return;
   }
-  if (e.target.dataset.details !== undefined) {
-    openModal(e.target.dataset.module || page, Number(e.target.dataset.details));
+  const detail = e.target.closest('[data-details]');
+  if (detail) {
+    openModal(detail.dataset.module || page, Number(detail.dataset.details));
     $('modal').querySelector('[data-modal-close]').focus();
     return;
   }
@@ -382,6 +425,7 @@ $('modal').onclick = e => {
   openModal(mod, idx);
 };
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('nav').classList.contains('expanded')) $('more').click();
   if (e.key === 'Escape' && !$('modal').hidden) closeModal();
 });
 $('new-entry').onclick = () => {
@@ -399,15 +443,17 @@ function salarySummary(month) {
 
   for (const entry of ledger()) {
     if (entry._module === 'Salário' && entry.Data < monthStart) {
-      previousBalance += Number(entry.Valor);
+      previousBalance += cents(entry.Valor);
     }
     if (entry._module === 'Contas fixas') {
-      if (entry.Data < monthStart) previousBalance -= Number(entry.Valor);
-      else if (entry.Data <= monthEnd) paidBills += Number(entry.Valor);
+      if (entry.Data < monthStart) previousBalance -= cents(entry.Valor);
+      else if (entry.Data <= monthEnd) paidBills += cents(entry.Valor);
     }
   }
+  previousBalance /= 100;
+  paidBills /= 100;
 
-  const remaining = previousBalance + salary - paidBills;
+  const remaining = (cents(previousBalance) + cents(salary) - cents(paidBills)) / 100;
   return `<section class="panel" aria-labelledby="salary-summary-title">
     <h3 id="salary-summary-title">Salário e contas fixas</h3>
     <div class="cards">
@@ -435,11 +481,13 @@ function balanceChart(entries, month) {
   const min = Math.min(...values);
   const range = Math.max(...values) - min;
   const points = values.map((value, i) => [5 + i * 118, range ? 158 - 136 * (value - min) / range : 90]);
+  if (!entries.some(x=>x.Data.slice(0,7)<=month)) return '<p class="muted">Sem lançamentos até este mês.</p>';
   return `<div class="trend">
+    <div class="scale amount"><span>Mín. ${money(min)}</span><span>Máx. ${money(min+range)}</span></div>
     <svg viewBox="0 0 600 180" role="img" aria-label="Saldo mensal" aria-hidden="${hidden}">
       <path d="M0 45H600M0 90H600M0 135H600" stroke="#1F1F26"/>
       <polyline points="${points.join(' ')}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
-      ${points.map(([x,y],i) => `<circle cx="${x}" cy="${y}" r="${i===5?4:2}" fill="currentColor"><title>${series[i].label}: ${money(values[i])}</title></circle>`).join('')}
+      ${points.map(([x,y],i) => `<circle cx="${x}" cy="${y}" r="${i===5?5:4}" fill="currentColor"><title>${series[i].label}: ${money(values[i])}</title></circle>`).join('')}
     </svg>
     <div>${series.map(({label}) => `<span>${label}</span>`).join('')}</div>
   </div>`;
@@ -447,7 +495,7 @@ function balanceChart(entries, month) {
 
 function balanceAt(entries, month) {
   return entries.filter(x => x.Data.slice(0, 7) <= month)
-    .reduce((sum, x) => sum + (x.Tipo === 'Receita' ? 1 : -1) * Number(x.Valor), 0);
+    .reduce((sum, x) => sum + (x.Tipo === 'Receita' ? 1 : -1) * cents(x.Valor), 0) / 100;
 }
 
 function recentTable(entries) {
@@ -460,7 +508,7 @@ function recentTable(entries) {
       return `<tr ${details ? `class="clickable" data-open-mod="${esc(x._module)}" data-open-idx="${x._index}"` : ''}>
         <td>${details ? `<button class="link" data-details="${x._index}" data-module="${esc(x._module)}">${esc(x.Descrição)}</button>` : esc(x.Descrição)}</td>
         <td>${esc(x.Categoria)}</td><td>${esc(x.Data.split('-').reverse().join('/'))}</td>
-        <td class="${income?'green':''}">${income?'+':'−'} ${money(x.Valor)}</td>
+        <td class="${income?'green':'red'}">${income?'+':'−'} ${money(x.Valor)}</td>
       </tr>`;
     }).join('')}</tbody></table></div>`;
 }
@@ -470,14 +518,15 @@ function dashboard() {
     [r, d] = totals(m),
     all = ledger(),
     balance = balanceAt(all, m),
-    g = rows('Metas').reduce((a, x) => a + Number(x['Valor guardado']), 0),
+    g = sumReais(rows('Metas'), x => x['Valor guardado']),
     year = m.slice(0, 4),
     months = Array.from({
       length: 12
     }, (_, i) => totals(year + '-' + String(i + 1).padStart(2, '0'))),
     max = Math.max(1, ...months.flat()),
     cats = Object.create(null);
-  all.filter(x => x.Tipo === 'Despesa' && x.Data.startsWith(m)).forEach(x => cats[x.Categoria] = (cats[x.Categoria] || 0) + Number(x.Valor));
+  all.filter(x => x.Tipo === 'Despesa' && x.Data.startsWith(m)).forEach(x => cats[x.Categoria] = (cats[x.Categoria] || 0) + cents(x.Valor));
+  for (const key in cats) cats[key] /= 100;
   const recent = all.filter(x => x.Data.startsWith(m)).sort((a, b) => b.Data.localeCompare(a.Data)).slice(0, 5),
     today = new Date().toLocaleDateString('sv-SE'),
     due = payable.flatMap(p => rows(p).map((x, i) => ({
@@ -486,36 +535,89 @@ function dashboard() {
       _index: i,
       n: x.Descrição || x.Credor || x.Cartão
     })).filter(x => status(p, x) !== 'Pago')).sort((a, b) => a.Vencimento.localeCompare(b.Vencimento)).slice(0, 5);
+  const previous = new Date(Number(year), Number(m.slice(5))-2, 1).toLocaleDateString('sv-SE').slice(0,7);
+  const [pr,pd] = totals(previous);
+  function change(value, before) {
+    const delta = value - before;
+    const difference = before > 0
+      ? (delta / before).toLocaleString('pt-BR',{style:'percent', maximumFractionDigits:1, signDisplay:'exceptZero'})
+      : (delta > 0 ? '+' : '') + money(delta);
+    return `<small class="amount">${difference} vs. mês anterior</small>`;
+  }
+  const investments = sumReais(rows('Investimentos'), x => x['Valor atual']);
   return `<div class="cards overview">
-    ${metric('Saldo disponível',balance,'green')}
-    ${metric('Receitas do mês',r,'')}
-    ${metric('Despesas do mês',d,'')}
+    ${metric('Saldo disponível',balance,'accent',change(balance,balanceAt(all,previous)))}
+    ${metric('Receitas do mês',r,'green',change(r,pr))}
+    ${metric('Despesas do mês',d,'red',change(d,pd))}
   </div>
+  <section class="panel deadlines">
+    <h3>${icon('Contas fixas')} Próximos vencimentos</h3>
+    ${due.map(x=>`<button class="item" data-details="${x._index}" data-module="${esc(x._module)}">
+      <span>${esc(x.n)}<small class="${x.Vencimento<today?'red':'pending'}">${dateBR(x.Vencimento)} · ${x.Vencimento<today?'Atrasado':x.Vencimento===today?'Vence hoje':'Pendente'}</small></span>
+      <strong class="amount">${money(x.Valor)}</strong></button>`).join('')||'<p class="muted">Nenhuma conta ou dívida pendente.</p>'}
+    <button data-go="Contas fixas">Ver contas</button>
+  </section>
   <div class="dashgrid">
     <div class="panel"><h3>Saldo nos últimos 6 meses</h3>${balanceChart(all,m)}</div>
-    <div class="panel"><h3>Despesas por categoria</h3>${Object.entries(cats).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="category"><div>${esc(k)} <strong class="amount">${money(v)}</strong></div><div class="track"><div class="fill" style="width:${d?v/d*100:0}%"></div></div></div>`).join('')||'<p class="muted">Nenhuma despesa neste mês.</p>'}</div>
+    <div class="panel"><h3>Despesas por categoria</h3>${breakdown(cats,d)}</div>
   </div>
   <section class="panel">
-    <h3>Últimos lançamentos</h3>
-    ${recentTable(recent)}
+    <h3>Últimos lançamentos</h3>${recentTable(recent)}
     <button data-go="Movimentações">Ver movimentações</button>
   </section>
   <div class="cards">
     ${metric('Resultado do mês',r-d,r>=d?'green':'red')}
     ${metric('Guardado em metas',g,'accent')}
+    ${metric('Investimentos atuais',investments,'Investimentos')}
   </div>
+  <section class="panel goals"><h3>Metas financeiras</h3>
+    ${rows('Metas').map(goalProgress).join('')||'<p class="muted">Comece cadastrando uma meta.</p>'}
+    <button data-go="Metas">Gerenciar metas</button>
+  </section>
   ${salarySummary(m)}
-  <div class="panel"><h3>Fluxo financeiro · ${year}</h3><div class="legend"><span class="green">● Receitas</span> <span class="red">● Despesas</span></div><div class="chart">${months.map(([a,b],i)=>`<div class="monthbar"><div class="pair"><div class="income" style="height:${a/max*100}%" title="Receitas: ${money(a)}"></div><div class="expense" style="height:${b/max*100}%" title="Despesas: ${money(b)}"></div></div><small>${['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'][i]}</small></div>`).join('')}</div></div>
-  <div class="dashgrid secondary">
-    <div class="panel"><h3>Próximos vencimentos</h3>${due.map(x=>`<div class="item clickable" data-open-mod="${esc(x._module)}" data-open-idx="${x._index}"><div>${esc(x.n)}<small class="${x.Vencimento<today?'red':''}">${esc(x.Vencimento)} ${x.Vencimento<today?'· Atrasado':''}</small></div><strong class="amount">${money(x.Valor)}</strong></div>`).join('')||'<p class="muted">Nenhuma conta ou dívida pendente.</p>'}<button data-go="Contas fixas">Ver contas</button></div><div class="panel goals"><h3>Metas financeiras</h3>${rows('Metas').map(x=>{let a=Number(x['Valor guardado']),b=Number(x['Valor alvo']),pct=b>0?Math.round(a/b*100):0;return `<div class="category"><div>${esc(x.Objetivo)} <strong>${pct}%</strong></div><div class="track"><div class="fill" style="width:${Math.min(100,pct)}%"></div></div><small class="amount">${money(a)} / ${money(b)}</small></div>`}).join('')||'<p class="muted">Comece cadastrando uma meta.</p>'}<button data-go="Metas">Gerenciar metas</button></div></div>`
+  <div class="panel"><h3>Fluxo financeiro · ${year}</h3><div class="legend"><span class="green">● Receitas</span> <span class="red">● Despesas</span></div>${months.flat().some(Boolean) ? `<div class="chart">${months.map(([a,b],i)=>`<div class="monthbar"><div class="pair"><div class="income" style="height:${a/max*100}%" title="Receitas: ${money(a)}"></div><div class="expense" style="height:${b/max*100}%" title="Despesas: ${money(b)}"></div></div><small>${['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'][i]}</small></div>`).join('')}</div>` : '<p class="muted">Nenhum lançamento neste ano.</p>'}</div>
+`;
 }
+
+function goalProgress(goal) {
+  const saved = Number(goal['Valor guardado']), target = Number(goal['Valor alvo']);
+  const pct = target > 0 ? Math.floor(saved / target * 100) : 0;
+  const remaining = target <= 0 ? 'Defina um valor alvo' : saved >= target ? 'Meta atingida' : 'Faltam ' + money(target-saved);
+  return `<div class="category"><div>${esc(goal.Objetivo)} <strong>${pct}%</strong></div>
+    <div class="track"><div class="fill" style="width:${Math.min(100,pct)}%"></div></div>
+    <small class="amount">${money(saved)} de ${money(target)} · ${remaining}</small></div>`;
+}
+
+function breakdown(categories,total) {
+  if (!total) return '<p class="muted">Nenhuma despesa neste mês.</p>';
+  const colors = ['#b49aff','#60d8bd','#ffbc71','#78b5ff','#ff91aa','#a19bb8'];
+  const groups = Object.entries(categories).sort((a,b)=>b[1]-a[1]);
+  if (groups.length>6) groups.push(['Outras categorias',sumReais(groups.splice(5), item => item[1])]);
+  let angle = 0;
+  const stops = groups.map(([,value],i)=>{
+    const start = angle;
+    angle += value/total*360;
+    return `${colors[i]} ${start}deg ${angle}deg`;
+  });
+  return `<div class="ring amount" style="background:conic-gradient(${stops.join(',')})" aria-hidden="true"></div>` +
+    groups.map(([label,value],i)=>`<div class="split"><span><i style="background:${colors[i]}"></i>${esc(label)} · ${(value/total).toLocaleString('pt-BR',{style:'percent',maximumFractionDigits:1})}</span><strong class="amount">${money(value)}</strong></div>`).join('');
+}
+
 $('privacy').onclick = () => {
   hidden = !hidden;
   $('privacy').textContent = hidden ? 'Mostrar valores' : 'Ocultar valores';
   $('privacy').setAttribute('aria-pressed', String(hidden));
   render()
 };
+function showMfaField(show) {
+  const field = $('mfa-field'), input = field.querySelector('input');
+  field.hidden = !show;
+  input.disabled = !show;
+  if (show) input.focus();
+  else input.value = '';
+}
 function setRegistration(creating) {
+  showMfaField(false);
   const form = $('loginform');
   const password = $('auth-password');
   const title = creating ? 'Criar conta' : 'Entrar';
@@ -528,6 +630,8 @@ function setRegistration(creating) {
   $('auth-submit').textContent = creating ? 'Confirmar cadastro' : 'Entrar';
   $('auth-submit').value = creating ? 'register' : 'login';
   form.action = '/api/' + $('auth-submit').value;
+  $('recovery').hidden = creating;
+  $('message').classList.remove('success');
   password.minLength = creating ? 15 : 6;
   password.autocomplete = creating ? 'new-password' : 'current-password';
   password.value = '';
@@ -541,7 +645,82 @@ fetch('/api/config')
   .then(config => { $('register').hidden = config?.registration_enabled !== true; })
   .catch(() => {});
 
-start();
+let resetToken = '';
+const recoveryForm = $('recover-form');
+function showRecovery(token = '') {
+  resetToken = token;
+  const resetting = Boolean(token);
+  $('access').hidden = true;
+  recoveryForm.hidden = false;
+  recoveryForm.reset();
+  recoveryForm.action = resetting ? '/api/reset-password' : '/api/forgot-password';
+  $('recover-address').hidden = recoveryForm.elements.address.disabled = resetting;
+  $('new-secret').hidden = $('new-secret').disabled = !resetting;
+  $('auth-title').textContent = resetting ? 'Crie uma nova senha' : 'Recuperar acesso';
+  document.title = 'Finance Dev Core - ' + $('auth-title').textContent;
+  $('auth-help').textContent = resetting
+    ? 'Use de 15 a 128 caracteres. Ao salvar, todas as sessões da conta serão encerradas.'
+    : 'Informe o e-mail da sua conta para receber um link válido por 15 minutos.';
+  $('recover-submit').textContent = resetting ? 'Salvar nova senha' : 'Enviar link';
+  $('message').textContent = '';
+  recoveryForm.elements.address.value = $('loginform').elements.email.value;
+  $('auth-password').value = '';
+  (resetting ? recoveryForm.elements.replacement : recoveryForm.elements.address).focus();
+}
+function returnToLogin() {
+  resetToken = '';
+  recoveryForm.reset();
+  recoveryForm.hidden = true;
+  $('access').hidden = false;
+  setRegistration(false);
+}
+$('recovery').onclick = () => showRecovery();
+$('back-login').onclick = returnToLogin;
+recoveryForm.onsubmit = async event => {
+  event.preventDefault();
+  const {address, replacement, repeat} = recoveryForm.elements;
+  const resetting = Boolean(resetToken);
+  const message = $('message');
+  message.classList.remove('success');
+  if (resetting && replacement.value !== repeat.value) {
+    message.textContent = 'As senhas precisam ser iguais.';
+    repeat.focus();
+    return;
+  }
+  const payload = resetting ? {token:resetToken, password:replacement.value} : {email:address.value.trim()};
+  $('recover-submit').disabled = $('back-login').disabled = true;
+  message.textContent = '';
+  try {
+    const result = await fetch(recoveryForm.action, {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)
+    });
+    if (result.status === 429) throw Error('Muitas tentativas. Aguarde 15 minutos antes de tentar novamente.');
+    if (result.status === 400) {
+      showRecovery();
+      throw Error('O link expirou ou já foi usado. Solicite outro.');
+    }
+    if (result.status === 422) throw Error(resetting ? 'Escolha outra senha forte de 15 a 128 caracteres.' : 'Confira o endereço de e-mail.');
+    if (!result.ok) throw Error('Serviço indisponível. Tente novamente mais tarde ou contate o administrador.');
+    if (!resetting) $('loginform').elements.email.value = payload.email;
+    returnToLogin();
+    message.classList.add('success');
+    message.textContent = resetting ? 'Senha atualizada. Entre com sua nova senha.'
+      : 'Se houver uma conta com esse e-mail, você receberá um link válido por 15 minutos. Confira também o spam.';
+  } catch (error) {
+    message.textContent = error instanceof TypeError ? 'Verifique a conexão e tente novamente.' : error.message;
+  } finally {
+    $('recover-submit').disabled = $('back-login').disabled = false;
+  }
+};
+if (location.hash.startsWith('#reset=')) {
+  const token = location.hash.slice(7);
+  history.replaceState(null, '', location.pathname);
+  if (/^[A-Za-z0-9_-]{43}$/.test(token)) showRecovery(token);
+  else {
+    showRecovery();
+    $('message').textContent = 'Link inválido. Solicite outro.';
+  }
+} else start();
 async function start() {
   try {
     const r = await fetch('/api/data');
@@ -558,6 +737,7 @@ async function start() {
 }
 $('loginform').onsubmit = async e => {
   e.preventDefault();
+  $('message').classList.remove('success');
   const a = Object.fromEntries(new FormData(e.target));
   try {
     const creating = $('auth-submit').value === 'register';
@@ -569,6 +749,11 @@ $('loginform').onsubmit = async e => {
       },
       body: JSON.stringify(a)
     });
+    if (r.status === 401 && !creating && r.headers.get('X-MFA-Required')) {
+      const asked = !$('mfa-field').hidden;
+      showMfaField(true);
+      throw Error(asked ? 'Código de verificação inválido ou já usado.' : 'Digite o código do aplicativo autenticador ou um código de recuperação.');
+    }
     if (r.status === 401) throw Error('E-mail ou senha incorretos.');
     if (r.status === 422 && creating) throw Error('Confira o e-mail e use uma senha forte com pelo menos 15 caracteres.');
     if (r.status === 403 && creating) throw Error('O cadastro público está desativado.');
@@ -581,6 +766,7 @@ $('loginform').onsubmit = async e => {
       return;
     }
     e.target.reset();
+    showMfaField(false);
     $('message').textContent = '';
     await start();
   } catch (err) {
@@ -607,25 +793,7 @@ $('logout').onclick = async () => {
   try {
     const response = await fetch('/api/logout', {method: 'POST'});
     if (!response.ok) throw Error();
-    closeModal();
-    db = {};
-    dashboardVersion = undefined;
-    editingIndex = null;
-    searchTerm = '';
-    recordFilter = '';
-    page = 'Visão geral';
-    hidden = false;
-    $('privacy').textContent = 'Ocultar valores';
-    $('privacy').setAttribute('aria-pressed', 'false');
-    document.body.classList.remove('private');
-    $('content').replaceChildren();
-    $('app').hidden = true;
-    document.title = 'Finance Dev Core - Entrar';
-    $('login').hidden = false;
-    $('loginform').reset();
-    showSaveStatus('');
-    $('message').textContent = 'Sessão encerrada.';
-    $('loginform').elements.email.focus();
+    leaveApp('Sessão encerrada.');
   } catch {
     showSaveStatus('Não foi possível sair. Tente novamente.', true);
   } finally {
@@ -634,6 +802,159 @@ $('logout').onclick = async () => {
     button.textContent = 'Sair da conta';
   }
 };
+function leaveApp(message) {
+  closeModal();
+  db = {};
+  dashboardVersion = undefined;
+  editingIndex = null;
+  searchTerm = '';
+  recordFilter = '';
+  page = 'Visão geral';
+  hidden = false;
+  $('privacy').textContent = 'Ocultar valores';
+  $('privacy').setAttribute('aria-pressed', 'false');
+  document.body.classList.remove('private');
+  $('content').replaceChildren();
+  $('app').hidden = true;
+  document.title = 'Finance Dev Core - Entrar';
+  $('login').hidden = false;
+  $('loginform').reset();
+  showMfaField(false);
+  showSaveStatus('');
+  $('message').textContent = message;
+  $('loginform').elements.email.focus();
+}
+
+// ---- Segurança e dados: 2FA, exportação e exclusão (LGPD) ----------------
+let security = {};
+
+function securityCard(body) {
+  $('modal').innerHTML = `<div class="modal-card security-card"><div class="modal-head"><div><small>CONTA</small><h3 id="modal-title">Segurança e dados</h3></div></div>${body}<p class="security-message" id="security-message" role="alert" aria-live="polite"></p><button type="button" class="modal-close" data-modal-close>Fechar</button></div>`;
+  delete $('modal').dataset.mod;
+  $('modal').hidden = false;
+}
+
+function securityFail(error) {
+  $('security-message').textContent = error instanceof TypeError ? 'Verifique a conexão e tente novamente.' : error.message;
+}
+
+async function securityRequest(path, body) {
+  const r = await fetch('/api/' + path, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body)
+  });
+  if (r.ok) return r.json();
+  if (r.status === 403) throw Error('Senha incorreta.');
+  if (r.status === 401 && r.headers.get('X-MFA-Required')) throw Error('Código de verificação inválido ou já usado.');
+  if (r.status === 401) throw Error('Sua sessão expirou. Entre novamente.');
+  if (r.status === 422) throw Error('Código de verificação inválido.');
+  if (r.status === 429) throw Error('Muitas tentativas. Aguarde e tente novamente.');
+  if (r.status === 503) throw Error('Serviço temporariamente indisponível.');
+  throw Error('Não foi possível concluir. Tente novamente.');
+}
+
+const codeInput = (label = 'Código de verificação') =>
+  `<label>${label}<input name="code" autocomplete="one-time-code" maxlength="20" required placeholder="6 dígitos ou código de recuperação"></label>`;
+const passwordInput = '<label>Senha atual<input name="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" required></label>';
+
+async function openSecurity() {
+  try {
+    const r = await fetch('/api/account');
+    if (r.status === 401) return showSaveStatus('Sua sessão expirou por inatividade. Recarregue a página e entre novamente.', true);
+    if (!r.ok) throw Error();
+    security = await r.json();
+  } catch {
+    return showSaveStatus('Não foi possível abrir as configurações da conta.', true);
+  }
+  const mfaAction = !security.mfa_available && !security.mfa_enabled
+    ? '<p class="muted">A verificação em duas etapas ainda não foi configurada neste servidor.</p>'
+    : `<button type="button" data-security="${security.mfa_enabled ? 'mfa-disable' : 'mfa-setup'}">${security.mfa_enabled ? 'Desativar' : 'Ativar'} verificação em duas etapas</button>`;
+  securityCard(`<div class="modal-details">
+      <div class="modal-row"><span>E-mail</span><strong>${esc(security.email)}</strong></div>
+      <div class="modal-row"><span>Verificação em duas etapas</span><strong class="${security.mfa_enabled ? 'green' : 'pending'}">${security.mfa_enabled ? 'Ativa' : 'Desativada'}</strong></div>
+    </div>
+    <div class="security-actions">
+      ${mfaAction}
+      <button type="button" data-security="export">Exportar meus dados</button>
+      <button type="button" class="danger" data-security="delete">Excluir minha conta</button>
+    </div>`);
+  $('modal').querySelector('[data-security]')?.focus();
+}
+
+function securityForm(action, intro, fields, submit, danger = false) {
+  securityCard(`<p class="muted">${intro}</p><form class="security-form" data-security-form="${action}">${fields}<button class="${danger ? 'danger' : 'auth-primary'}">${submit}</button><button type="button" data-security="back">Voltar</button></form>`);
+  $('modal').querySelector('input').focus();
+}
+
+async function exportData() {
+  try {
+    const r = await fetch('/api/export');
+    if (!r.ok) throw Error('Não foi possível exportar os dados.');
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(await r.blob());
+    link.download = 'finance-dev-core-meus-dados.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    $('security-message').textContent = 'Arquivo gerado. Guarde-o em local seguro: ele contém seus dados financeiros.';
+  } catch (error) {
+    securityFail(error);
+  }
+}
+
+$('account-security').onclick = openSecurity;
+$('modal').addEventListener('click', e => {
+  const button = e.target.closest('[data-security]');
+  if (!button) return;
+  const action = button.dataset.security;
+  if (action === 'back') openSecurity();
+  if (action === 'export') exportData();
+  if (action === 'mfa-setup') securityForm('mfa-setup', 'Confirme sua senha para gerar o QR code do aplicativo autenticador (Google Authenticator, Microsoft Authenticator, 1Password e similares).', passwordInput, 'Continuar');
+  if (action === 'mfa-disable') securityForm('mfa-disable', 'Confirme sua senha e um código para desativar a verificação em duas etapas.', passwordInput + codeInput(), 'Desativar');
+  if (action === 'delete') securityForm('delete', 'A exclusão apaga definitivamente sua conta, todos os lançamentos e o histórico. Não é possível desfazer. Se quiser guardar uma cópia, exporte seus dados antes.', passwordInput + (security.mfa_enabled ? codeInput() : ''), 'Excluir conta definitivamente', true);
+});
+$('modal').addEventListener('submit', async e => {
+  const form = e.target.closest('[data-security-form]');
+  if (!form) return;
+  e.preventDefault();
+  const action = form.dataset.securityForm, values = Object.fromEntries(new FormData(form));
+  for (const b of form.querySelectorAll('button')) b.disabled = true;
+  try {
+    if (action === 'mfa-setup') {
+      const setup = await securityRequest('mfa/setup', values);
+      securityCard(`<p class="muted">Escaneie o QR code no aplicativo autenticador e digite o código de 6 dígitos que aparecer.</p>
+        <div class="qr" aria-label="QR code para o aplicativo autenticador">${setup.qr}</div>
+        <p class="muted">Sem câmera? Digite esta chave no aplicativo:</p><code class="secret-key">${esc(setup.secret)}</code>
+        <form class="security-form" data-security-form="mfa-enable"><label>Código de 6 dígitos<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="\\d{6}" maxlength="6" required></label><button class="auth-primary">Ativar</button><button type="button" data-security="back">Cancelar</button></form>`);
+      $('modal').querySelector('input').focus();
+      return;
+    }
+    if (action === 'mfa-enable') {
+      const {recovery_codes} = await securityRequest('mfa/enable', values);
+      securityCard(`<p><strong>Verificação em duas etapas ativada.</strong></p>
+        <p class="muted">Guarde estes códigos de recuperação em local seguro. Cada um funciona uma única vez, se você perder o celular. Eles não serão mostrados de novo.</p>
+        <ul class="recovery-codes">${recovery_codes.map(code => `<li><code>${esc(code)}</code></li>`).join('')}</ul>
+        <div class="security-actions"><button type="button" data-security="back">Já guardei os códigos</button></div>`);
+      return;
+    }
+    if (action === 'mfa-disable') {
+      await securityRequest('mfa/disable', values);
+      await openSecurity();
+      $('security-message').textContent = 'Verificação em duas etapas desativada.';
+      return;
+    }
+    if (action === 'delete') {
+      if (!confirm('Excluir a conta e todos os dados definitivamente?')) return;
+      await securityRequest('account/delete', values);
+      leaveApp('Conta excluída. Seus dados foram apagados.');
+    }
+  } catch (error) {
+    securityFail(error);
+  } finally {
+    for (const b of form.querySelectorAll('button')) b.disabled = false;
+  }
+});
+
 $('import').onclick = async () => {
   if (Object.keys(db).length || !confirm('Importar dados locais antigos para esta conta vazia?')) return;
   try {
@@ -651,6 +972,6 @@ $('toggle-password').onclick = () => {
   const p = $('auth-password'),
     show = p.type === 'password';
   p.type = show ? 'text' : 'password';
-  $('toggle-password').textContent = show ? 'Ocultar senha' : 'Mostrar senha';
+  $('toggle-password').setAttribute('aria-label', show ? 'Ocultar senha' : 'Mostrar senha');
   $('toggle-password').setAttribute('aria-pressed', String(show));
 };

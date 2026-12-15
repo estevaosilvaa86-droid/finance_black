@@ -9,7 +9,10 @@ def check_finances(tab, origin):
     tab.locator('#month').dispatch_event('change')
 
     def page(name):
-        tab.locator(f'[data-page="{name}"]').click()
+        target = tab.locator(f'[data-page="{name}"]')
+        if not target.is_visible():
+            tab.locator('#more').click()
+        target.click()
         expect(tab.locator('#title')).to_have_text(name)
 
     def saved():

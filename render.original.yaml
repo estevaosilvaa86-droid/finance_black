@@ -22,3 +22,11 @@ services:
       envVarKey: RENDER_EXTERNAL_URL
   - key: DATABASE_URL
     sync: false
+  # IP real do visitante, preenchido pelo Cloudflare na frente do Render.
+  - key: CLIENT_IP_HEADER
+    value: True-Client-IP
+  - key: SESSION_IDLE_MINUTES
+    value: '30'
+  # Chave Fernet que cifra os segredos de 2FA. Gere uma e guarde fora do Git.
+  - key: TOTP_ENCRYPTION_KEY
+    sync: false

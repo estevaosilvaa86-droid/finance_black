@@ -191,8 +191,111 @@ td { border-top: 1px solid var(--line) }
   #content,.cards { gap: 12px }
   .tools { gap: 8px; width: 100% }
   .tools > * { flex: 1 1 auto; font-size: 13px }
-  .chart { min-width: 420px }
-  .panel:has(.chart) { overflow-x: auto }
+
+
   #entry > * { flex-basis: 100% }
   input,select,#loginform input { font-size: 16px }
 }
+
+.icon { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
+.spark { display: block; width: min(440px,95%); margin-top: 32px }
+.password { position: relative }
+#auth-password { padding-right: 48px }
+.auth-toggle { position: absolute; right: 2px; bottom: 2px; width: 44px; display: grid; place-items: center }
+.auth-toggle[aria-pressed=false] .slash { display: none }
+#recovery { margin: 12px auto 0; display: block; min-height: 36px; color: var(--light); font-size: 14px }
+#recover-form,#new-secret { display: grid; gap: 18px; border: 0; padding: 0; margin: 0; min-width: 0 }
+#recover-form { margin-top: 24px }
+#message.success { color: #60d8b1 }
+#nav button,.metric small,.deadlines h3,.split { display: flex; align-items: center; gap: 10px }
+#nav .active { background: #211a32; color: var(--light) }
+#nav .active .icon { color: var(--accent) }
+#nav b,#nav #more { display: none }
+.green,.paid { color: #60d8b1 }
+.income { background: #60d8b1 }
+.pending { color: #f6c66d }
+.Investimentos { color: #83baff }
+.metric small.amount { font-size: 12px; margin-top: 6px }
+.metric .icon { color: var(--accent) }
+.metric:has(.green) .icon { color: #60d8b1 }
+.metric:has(.red) .icon { color: #ffa5b7 }
+.metric:has(.Investimentos) .icon { color: #83baff }
+.deadlines .item { background: transparent; text-align: left; width: 100%; border: none; border-top: 1px solid var(--line); border-radius: 0 }
+.deadlines .item:hover { background: #19161f }
+.deadlines .item > * { pointer-events: none }
+.deadlines .item strong { flex-shrink: 0; max-width: 55%; text-align: right }
+.goal-list { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,280px),1fr)); gap: 14px }
+.goal-list .category { margin: 0 0 18px; font-size: 16px }
+.category .track { height: 7px; border-radius: 6px; overflow: hidden; margin-bottom: 8px }
+.category .fill { margin: 0; height: 100%; border-radius: inherit }
+.ring { margin: 0 auto 20px; width: 132px; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center }
+.ring::before { content: ""; width: 72%; aspect-ratio: 1; background: var(--card); border-radius: 50% }
+.split { justify-content: space-between; font-size: 13px; padding-block: 6px }
+.split i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px }
+.private .split { filter: blur(7px) }
+.trend .scale { text-transform: none }
+.modal { z-index: 5 }
+@media (prefers-reduced-motion:no-preference) {
+  button { transition: color .16s, border-color .16s, background-color .16s }
+  .modal-card { animation: appear .18s ease-out }
+  @keyframes appear { from { opacity: 0; transform: translateY(6px) } }
+}
+@media (max-width:920px) {
+  html { scroll-padding-bottom: 92px }
+  main { padding-bottom: calc(100px + env(safe-area-inset-bottom)) }
+  #nav { display: grid; position: fixed; z-index: 3; inset: auto 0 0; grid-template-columns: repeat(5,minmax(0,1fr)); padding: 6px 3px calc(6px + env(safe-area-inset-bottom)); background: #111116; border-top: 1px solid #312a42; max-height: 70dvh; overflow: auto }
+  #nav .nav-group { display: contents }
+  #nav button,#nav #more { display: flex; flex-direction: column; justify-content: center; padding: 5px 0; gap: 4px; font-size: clamp(10px,2.7vw,12px); min-height: 54px }
+  #nav button span,#nav .extra { display: none }
+  #nav b { display: block; font-weight: 600 }
+  #nav.expanded .extra { display: flex; order: -1; white-space: normal; text-align: center }
+  #nav.expanded { box-shadow: 0 -12px 40px #0008 }
+  .workspace-sidebar { gap: 4px; padding: 12px 16px 4px }
+  .workspace-sidebar .brand { padding-left: 0 }
+  .sidebar-session button { padding: 0 }
+  .chart,.pair { gap: 2px }
+  .monthbar small { font-size: clamp(9px,2.6vw,12px) }
+  .pair div { width: 38% }
+  .scroll { overflow: visible; padding: 0 }
+  table,tbody,tr,td { display: block; min-width: 0; white-space: normal }
+  thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+  tbody { display: grid; gap: 12px }
+  tr { border: 1px solid #2a2834; padding: 12px; border-radius: 10px; background: #141419 }
+  td { display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: right; border: 0; padding: 4px 0 }
+  td::before { content: attr(data-label); font-size: 12px; color: var(--muted); flex: none }
+  td select { width: auto }
+  td:has(.record-actions)::before { display: none }
+  .record-actions { flex-wrap: wrap; gap: 6px; width: 100%; margin-top: 6px }
+  .record-actions button { flex: 1; padding: 0 6px; min-height: 44px }
+  .recent tr { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 4px }
+  .recent td { text-align: left; padding: 0; display: block }
+  .recent td::before { display: none }
+  .recent td:last-child { grid-area: 1 / 2 }
+  .recent td:nth-child(3) { text-align: right }
+  .recent td:nth-child(2),.recent td:nth-child(3) { font-size: 12px }
+}
+@media (max-width:760px) {
+  .spark,.auth-brand small { display: none }
+  .overview { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .overview .metric:first-child { grid-column: 1/-1 }
+  .overview .metric:not(:first-child) { padding: 12px }
+  .overview .metric:not(:first-child) strong { font-size: clamp(16px,4.4vw,22px) }
+  .metric small { gap: 5px; font-size: 12px }
+  .metric .icon { width: 15px }
+  .record-filters { display: grid; grid-template-columns: 100% }
+  #content { margin-top: 16px }
+  .tools #new-entry { flex-basis: 100% }
+}
+
+/* Segurança e dados (2FA, exportação e exclusão) */
+.security-actions,.security-form { display: grid; gap: 12px; margin-top: 16px }
+.security-actions button,.security-form button { width: 100%; min-height: 44px }
+.security-form .danger { border-color: #ffa5b7 }
+.security-message { min-height: 1em; margin: 12px 0 }
+.security-message:empty { margin: 0 }
+.qr { display: grid; place-items: center; margin: 12px 0 }
+.qr svg { width: min(100%, 220px); height: auto; border-radius: 8px }
+.secret-key,.recovery-codes code { font-family: ui-monospace, Consolas, monospace; color: var(--light); letter-spacing: .04em; word-break: break-all }
+.secret-key { display: block; padding: 12px; background: #0b0b10; border: 1px solid var(--line); border-radius: 8px }
+.recovery-codes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; padding: 0; margin: 16px 0; list-style: none }
+.recovery-codes li { padding: 8px; text-align: center; background: #0b0b10; border: 1px solid var(--line); border-radius: 8px }

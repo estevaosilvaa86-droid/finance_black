@@ -8,8 +8,8 @@ Referências: [OWASP Top 10:2025](https://top10.owasp.org/), [OWASP ASVS 5.0.0](
 
 - Aplicação de gestão financeira pessoal com salários, movimentações, cartões, contas, dívidas, metas e investimentos. O navegador usa HTML, CSS e JavaScript, com API de mesma origem servida pelo FastAPI. SQLite em desenvolvimento. O ambiente original usa Render com Neon PostgreSQL e a demo usa Render com banco próprio.
 - Visitantes acessam a tela de acesso e a configuração pública. Usuários autenticados consultam e editam seu próprio dashboard. Operadores provisionam contas pelo terminal e administram os provedores. O aplicativo não tem painel administrativo nem papéis privilegiados de usuário.
-- O esquema guarda e-mail, hash de senha, hash de sessão e dados financeiros do dashboard. Campos livres podem conter dados adicionais informados pelo usuário. O esquema não solicita CPF, dados de saúde ou número completo de cartão.
-- Não há processamento de pagamentos, IA, uploads de arquivos, webhooks, JWT ou conexões bancárias ativas. A importação de dados antigos usa o armazenamento local do navegador e envia JSON à API. O utilitário local de Nubank está fora do Git e da publicação. As rotinas de provisionamento e migração são executadas no terminal.
+- O esquema guarda e-mail, hash de senha, hash de sessão, hash e validade de links de recuperação e dados financeiros do dashboard. Campos livres podem conter dados adicionais informados pelo usuário. O esquema não solicita CPF, dados de saúde ou número completo de cartão.
+- Não há processamento de pagamentos, IA, uploads de arquivos, webhooks, JWT ou conexões bancárias ativas. A importação de dados antigos usa o armazenamento local do navegador e envia JSON à API. As rotinas de provisionamento e migração são executadas no terminal.
 
 | Entrada | Autorização e dados |
 | --- | --- |
@@ -17,6 +17,8 @@ Referências: [OWASP Top 10:2025](https://top10.owasp.org/), [OWASP ASVS 5.0.0](
 | `GET /api/config` | Público. Indica se o cadastro está aberto. |
 | `GET /api/health` | Público. Sucesso ou falha da conexão ao banco, sem credenciais. |
 | `POST /api/register` | Público quando habilitado. Recusado em produção. |
+| `POST /api/forgot-password` | Resposta genérica. Resend recebe endereço e link de uso único. Limite por rede e e-mail. |
+| `POST /api/reset-password` | Token válido por 15 minutos e nova senha. Invalida links e sessões da conta. |
 | `POST /api/login` | E-mail e senha. Limites por e-mail e por endereço de rede. |
 | `POST /api/logout` | Revogação do token apresentado e limpeza do cookie. |
 | `GET /api/data` e `PUT /api/data` | Sessão válida. A conta vem da sessão. A escrita exige a versão obtida por ETag. |
@@ -140,3 +142,25 @@ O administrador deste sistema opera o GitHub, o Render e o Neon. O aplicativo n�
 ## 3. Recuperação de senha
 
 Pendente após o MFA administrativo. A implementação terá confirmação genérica, entrega por e-mail verificado, token de uso único com validade curta armazenado como hash, limite de solicitações e revogação das sessões antigas quando a senha for redefinida. Os testes usarão um destino de e-mail local e contas fictícias.
+
+## 4. Auditoria de dezembro de 2026 e correções
+
+Pilha confirmada: Python 3.13, FastAPI, Uvicorn, SQLAlchemy 2, PostgreSQL (Neon, sa-east-1) em produção e SQLite no desenvolvimento, front-end em JavaScript puro, hospedagem no Render e e-mail pelo Resend. `pip-audit` não encontrou vulnerabilidades conhecidas nas dependências fixadas.
+
+| Gravidade | Achado | Correção |
+|---|---|---|
+| Alta | A produção usa o usuário dono do banco (`neondb_owner`) | `sql/usuario_restrito.sql` cria o `finance_app` só com SELECT, INSERT, UPDATE e DELETE nas 5 tabelas, testado em PostgreSQL 18: DROP, ALTER, CREATE e TRUNCATE são recusados. A estrutura só é criada quando falta, então a aplicação roda sem permissão de DDL. |
+| Alta (provável) | Atrás do proxy do Render, todos os visitantes podem compartilhar o mesmo IP no limite de tentativas | `CLIENT_IP_HEADER=True-Client-IP` faz o limite usar o IP real, validado como endereço IP. Sem a variável, vale o IP da conexão. |
+| Média | Quem errasse 10 vezes a senha de outra pessoa bloqueava o dono da conta | O limite passou a ser de 10 tentativas por conta e origem, mais um teto de 100 por conta. |
+| Média | Sessão sem expiração por inatividade | Coluna `sessions.last_seen`, expiração após `SESSION_IDLE_MINUTES` (padrão 30) e limite absoluto de 12 h mantido. |
+| Média | Sem histórico de alterações | Tabela `audit_log` com quem, quando e o quê (login, logout, senha redefinida, dados alterados, 2FA, exportação). Guarda só contagens por seção, nunca valores, descrições, senhas ou tokens, e é gravada na mesma transação da alteração. |
+| Média | Valores com frações de centavo aceitos e somas em ponto flutuante | O servidor recusa mais de 2 casas decimais, e o front-end soma em centavos inteiros. |
+| Média | Sem exportação nem exclusão de conta (LGPD) | `GET /api/export` gera um JSON com dados e histórico. `POST /api/account/delete` exige a senha e, se houver 2FA, o código. As duas ações ficam em "Segurança e dados". |
+| Média | Sem 2FA | TOTP opcional com `pyotp`, segredo cifrado com Fernet (`TOTP_ENCRYPTION_KEY`), proteção contra reuso do mesmo código, QR gerado localmente com `segno` e 8 códigos de recuperação de uso único guardados como hash. |
+| Média | Segredos e `finance.db` em pasta sincronizada pelo OneDrive | Fora do Git (confirmado em todos os commits). Recomendado mover o projeto para fora do OneDrive. |
+| Baixa | Até 2 cálculos de senha simultâneos, com recusa imediata | Espera de até 2 s por uma vaga antes de responder 503. |
+| Baixa | CSP com `style-src 'unsafe-inline'` | Mantido: os gráficos usam `style` inline, e removê-lo mudaria o visual. |
+
+Migração: só acrescenta estrutura (tabela `audit_log` e colunas que aceitam vazio), não altera nem apaga dados e é idempotente. Foi testada numa cópia do SQLite antigo e num PostgreSQL com o esquema anterior. Aplique com `migrate_schema.py` depois do backup.
+
+Testes: `python -m unittest tests.test_security` (26 testes), `python tests/browser_security.py` (fluxo completo no navegador, incluindo 2FA, exportação e exclusão) e `tests/postgres_backup_check.py` (backup e restauração reais).
