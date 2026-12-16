@@ -357,6 +357,19 @@ class SecurityTests(unittest.TestCase):
         for value in ('10.50', '10', 7, '1e3', 10.5):
             self.assertEqual(self.save_dashboard(goal(value)).status_code, 200, value)
 
+    def test_recurring_bills_and_budgets(self):
+        self.register()
+        self.login()
+        bill = lambda **extra: {'Contas fixas': [dict({'Descrição': 'Luz', 'Vencimento': '2026-12-10', 'Valor': '90'}, **extra)]}
+        self.assertEqual(self.save_dashboard(bill()).status_code, 200)  # contas antigas, sem o campo
+        self.assertEqual(self.save_dashboard(bill(Recorrente='Sim')).status_code, 200)
+        self.assertEqual(self.save_dashboard(bill(Recorrente='Talvez')).status_code, 422)
+        budget = lambda value: {'Orçamentos': [{'Categoria': 'Alimentação', 'Valor limite': value}]}
+        self.assertEqual(self.save_dashboard(budget('800')).status_code, 200)
+        for value in ('-1', '10.001', 'muito'):
+            self.assertEqual(self.save_dashboard(budget(value)).status_code, 422, value)
+        self.assertEqual(self.save_dashboard({'Orçamentos': [{'Categoria': 'X'}]}).status_code, 422)
+
     def test_audit_log_records_who_when_what_without_values(self):
         self.register()
         self.login()

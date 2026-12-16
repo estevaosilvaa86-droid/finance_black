@@ -77,6 +77,7 @@ def check_finances(tab, origin):
             page(name)
             assert tab.evaluate('document.documentElement.scrollWidth <= innerWidth'), (name, width)
     check_interface(tab, origin, stored)
+    check_finance_features(tab)
     print('Financial checks passed: seven modules, totals, status, privacy, reload, 45 layouts, '
           'confirmation dialog, modal focus and import guard.')
 
@@ -106,3 +107,67 @@ def check_interface(tab, origin, stored):
     expect(tab.locator('.toast').last).to_contain_text('sem lançamentos')
     assert tab.request.get(origin + '/api/data').json() == stored
     tab.evaluate("localStorage.removeItem('finance-black-v1')")
+
+
+def check_finance_features(tab):
+    """Categorias padronizadas, conta recorrente, parcelas, orçamento e extrato."""
+    tab.set_viewport_size({'width': 1366, 'height': 900})
+
+    def go(name):
+        tab.locator(f'[data-page="{name}"]').click()
+        expect(tab.locator('#title')).to_have_text(name)
+
+    def submit(values):
+        for field, value in values.items():
+            control = tab.locator(f'#entry [name="{field}"]')
+            if control.evaluate('el => el.tagName') == 'SELECT':
+                control.select_option(value)
+            else:
+                control.fill(value)
+        tab.locator('#entry button').first.click()
+        expect(tab.locator('#save-status')).to_have_text('Alterações salvas.')
+
+    go('Movimentações')
+    submit({'Descrição': 'Feira', 'Tipo': 'Despesa', 'Categoria': '  compras ', 'Data': '2026-12-04', 'Valor': '40'})
+    expect(tab.locator('tbody tr').last).to_contain_text('Compras')  # "Compras" já existia
+
+    go('Contas fixas')
+    before = tab.locator('[data-record]').count()
+    submit({'Descrição': 'Aluguel', 'Vencimento': '2026-12-05', 'Valor': '1500', 'Recorrente': 'Sim', 'Status': 'Pago'})
+    expect(tab.locator('[data-record]')).to_have_count(before + 2)
+    expect(tab.locator('tbody')).to_contain_text('05/01/2027')
+
+    go('Cartões')
+    before = tab.locator('[data-record]').count()
+    submit({'Cartão': 'B', 'Descrição': 'Notebook', 'Vencimento': '2026-01-31', 'Valor': '1000', 'Parcelas': '3', 'Status': 'Pendente'})
+    expect(tab.locator('[data-record]')).to_have_count(before + 3)
+    expect(tab.locator('tbody')).to_contain_text('Notebook (3/3)')
+    expect(tab.locator('tbody')).to_contain_text('28/02/2026')  # 31/01 + 1 mês = último dia de fevereiro
+    expect(tab.locator('tbody')).to_contain_text('R$ 333,34')
+    expect(tab.locator('#entry [name="Parcelas"]')).to_have_value('1')
+
+    go('Orçamentos')
+    submit({'Categoria': 'compras', 'Valor limite': '150'})
+    expect(tab.locator('.budget')).to_contain_text('110%')  # 125,75 + 40 = 165,75 de 150
+    expect(tab.locator('.budget')).to_contain_text('Excedido em R$ 15,75')
+    go('Visão geral')
+    expect(tab.locator('.budgets')).to_contain_text('Compras')
+
+    go('Movimentações')
+    before = tab.locator('[data-record]').count()
+    csv = 'Data;Histórico;Valor\n03/12/2026;SUPERMERCADO BOM PRECO;-58,90\n05/12/2026;PIX RECEBIDO;1.200,00\n05/12/2026;PIX RECEBIDO;1.200,00\n'
+    tab.locator('#statement-file').set_input_files({'name': 'extrato.csv', 'mimeType': 'text/csv', 'buffer': csv.encode('cp1252')})
+    expect(tab.locator('#confirm')).to_contain_text('2 lançamentos novos')
+    tab.locator('#confirm-ok').click()
+    expect(tab.locator('#save-status')).to_have_text('Alterações salvas.')
+    expect(tab.locator('[data-record]')).to_have_count(before + 2)
+    expect(tab.locator('tbody')).to_contain_text('Alimentação')
+    tab.locator('#statement-file').set_input_files({'name': 'extrato.csv', 'mimeType': 'text/csv', 'buffer': csv.encode('cp1252')})
+    expect(tab.locator('.toast').last).to_contain_text('já estavam cadastrados')
+    ofx = ('<OFX><BANKTRANLIST><STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261207120000[-3:BRT]'
+           '<TRNAMT>-32.50<MEMO>UBER TRIP</STMTTRN></BANKTRANLIST></OFX>')
+    tab.locator('#statement-file').set_input_files({'name': 'extrato.ofx', 'mimeType': 'application/x-ofx', 'buffer': ofx.encode()})
+    expect(tab.locator('#confirm')).to_contain_text('1 lançamento novo')
+    tab.locator('#confirm-ok').click()
+    expect(tab.locator('tbody')).to_contain_text('Transporte')
+    print('Finance features passed: categories, recurring bills, installments, budgets, CSV and OFX import.')

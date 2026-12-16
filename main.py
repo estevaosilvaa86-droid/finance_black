@@ -463,6 +463,10 @@ def get_data(request: Request, response: Response):
     return json.loads(stored)
 
 
+# Campos que registros antigos podem não ter.
+OPTIONAL_FIELDS = {'Pagamento', 'Status', 'Recorrente'}
+
+
 @app.put('/api/data')
 def put_data(data: dict, request: Request, response: Response):
     email = user(request)
@@ -477,10 +481,11 @@ def put_data(data: dict, request: Request, response: Response):
             'Status',
             'Pagamento',
         },
-        'Contas fixas': {'Descrição', 'Vencimento', 'Valor', 'Status', 'Pagamento'},
+        'Contas fixas': {'Descrição', 'Vencimento', 'Valor', 'Status', 'Pagamento', 'Recorrente'},
         'Dívidas': {'Credor', 'Vencimento', 'Valor', 'Status', 'Pagamento'},
         'Metas': {'Objetivo', 'Valor alvo', 'Valor guardado'},
         'Investimentos': {'Ativo', 'Valor aplicado', 'Valor atual'},
+        'Orçamentos': {'Categoria', 'Valor limite'},
     }
     from datetime import date
 
@@ -492,7 +497,7 @@ def put_data(data: dict, request: Request, response: Response):
                 if (
                     not isinstance(r, dict)
                     or not set(r) <= fields[k]
-                    or not (fields[k] - {'Pagamento', 'Status'}) <= set(r)
+                    or not (fields[k] - OPTIONAL_FIELDS) <= set(r)
                 ):
                     raise ValueError()
                 for f, v in r.items():
@@ -508,6 +513,8 @@ def put_data(data: dict, request: Request, response: Response):
                     if f in ('Data', 'Vencimento', 'Pagamento'):
                         date.fromisoformat(v)
                     if f == 'Status' and v not in ('Pago', 'Pendente'):
+                        raise ValueError()
+                    if f == 'Recorrente' and v not in ('Sim', 'Não'):
                         raise ValueError()
                     if f == 'Tipo' and v not in ('Receita', 'Despesa'):
                         raise ValueError()

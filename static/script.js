@@ -19,10 +19,11 @@ const modules = {
   'Salário': ['Descrição', 'Data', 'Valor'],
   'Movimentações': ['Descrição', 'Tipo', 'Categoria', 'Data', 'Valor'],
   'Cartões': ['Cartão', 'Descrição', 'Vencimento', 'Valor', 'Status'],
-  'Contas fixas': ['Descrição', 'Vencimento', 'Valor', 'Status'],
+  'Contas fixas': ['Descrição', 'Vencimento', 'Valor', 'Recorrente', 'Status'],
   'Dívidas': ['Credor', 'Vencimento', 'Valor', 'Status'],
   'Metas': ['Objetivo', 'Valor alvo', 'Valor guardado'],
   'Investimentos': ['Ativo', 'Valor aplicado', 'Valor atual'],
+  'Orçamentos': ['Categoria', 'Valor limite'],
   'Resumo anual': null
 };
 let db = {},
@@ -42,7 +43,7 @@ let recordFilter = '';
 const sections = {
   'Painel': ['Visão geral', 'Resumo anual'],
   'Operações': ['Salário', 'Movimentações', 'Cartões', 'Contas fixas', 'Dívidas'],
-  'Planejamento': ['Metas', 'Investimentos']
+  'Planejamento': ['Metas', 'Orçamentos', 'Investimentos']
 };
 
 function showSaveStatus(message, failed = false, retry = false, saving = false) {
@@ -136,6 +137,7 @@ function setStatus(mod, idx, next) {
     if (next === 'Pago') x.Pagamento ??= new Date().toLocaleDateString('sv-SE');
     else delete x.Pagamento;
   }
+  rollRecurring(mod, x);
   save();
   render();
 }
@@ -209,6 +211,7 @@ const paths = {
   'Dívidas':'M5 3h14v18l-4-2-3 2-3-2-4 2zM9 8h6M9 13h4',
   'Metas':'M20 12a8 8 0 1 1-8-8M16 12a4 4 0 1 1-4-4M12 12l9-9M21 7V3h-4',
   'Investimentos':'M3 18l7-7 4 4 7-10M15 5h6v6',
+  'Orçamentos':'M12 3v9h9M21 12a9 9 0 1 1-9-9',
   Mais:'M3 6h18M3 12h18M3 18h18',
   green:'M5 19L19 5M6 5h13v13', red:'M5 5l14 14M6 19h13V6'
 };
@@ -298,14 +301,21 @@ function renderRecords(fields, hint) {
 
   const inputs = fields.map(field => {
     const value = field === 'Status' && entry ? status(page, entry) : entry?.[field] ?? '';
-    const choices = field === 'Tipo' ? ['Receita', 'Despesa'] : field === 'Status' ? ['Pendente', 'Pago'] : null;
+    const choices = field === 'Tipo' ? ['Receita', 'Despesa'] : field === 'Status' ? ['Pendente', 'Pago'] : field === 'Recorrente' ? ['Não', 'Sim'] : null;
     if (choices) {
       return `<label>${field}<select name="${field}">${choices.map(choice => `<option ${choice === value ? 'selected' : ''}>${choice}</option>`).join('')}</select></label>`;
     }
     const attributes = field.includes('Valor') ? 'type="number" min="0" step="0.01"' :
       field === 'Data' || field === 'Vencimento' ? 'type="date"' : 'type="text" maxlength="500"';
-    return `<label>${field}<input required name="${field}" ${attributes} value="${esc(value)}"></label>`;
+    const list = field === 'Categoria' ? ' list="category-options" autocomplete="off"' : '';
+    return `<label>${field}<input required name="${field}" ${attributes}${list} value="${esc(value)}"></label>`;
   });
+  if (page === 'Cartões' && !entry) {
+    inputs.push('<label>Parcelas<input required name="Parcelas" type="number" min="1" max="48" step="1" value="1"></label>');
+  }
+  if (fields.includes('Categoria')) {
+    inputs.push(`<datalist id="category-options">${categoryList().map(c => `<option value="${esc(c)}">`).join('')}</datalist>`);
+  }
 
   const tableRows = entries.map((record, index) => {
     const cells = fields.map(field => {
@@ -315,6 +325,7 @@ function renderRecords(fields, hint) {
           ${options.map(value => `<option ${current === value ? 'selected' : ''}>${value}</option>`).join('')}
         </select></td>`;
       }
+      if (field === 'Recorrente') return `<td>${record.Recorrente === 'Sim' ? 'Todo mês' : 'Não'}</td>`;
       return `<td>${field.includes('Valor') ? money(record[field]) : ['Data','Vencimento'].includes(field) ? dateBR(record[field]) : esc(record[field])}</td>`;
     });
     return `<tr data-record="${index}">
@@ -366,7 +377,173 @@ function filterRecords() {
     !visible ? 'Nenhum registro encontrado.' : `${visible} de ${entries.length} registros`;
 }
 
+// ---- Funções financeiras: categorias, recorrência, parcelas, orçamentos e extrato
+const fold = s => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim().replace(/\s+/g, ' ');
+const DEFAULT_CATEGORIES = ['Alimentação', 'Moradia', 'Transporte', 'Saúde', 'Educação', 'Lazer', 'Compras',
+  'Assinaturas', 'Serviços', 'Transferências', 'Salário', 'Outros'];
+
+// Categorias já usadas primeiro, depois as padrão; sem repetir grafias.
+function categoryList() {
+  const seen = new Map();
+  for (const c of [...rows('Movimentações').map(x => x.Categoria), ...rows('Orçamentos').map(x => x.Categoria), ...DEFAULT_CATEGORIES]) {
+    const key = fold(c);
+    if (key && !seen.has(key)) seen.set(key, String(c).trim().replace(/\s+/g, ' '));
+  }
+  return [...seen.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+}
+
+// "mercado " vira "Mercado"; se a categoria já existe com outra grafia, usa a existente.
+function canonicalCategory(text) {
+  const clean = String(text ?? '').trim().replace(/\s+/g, ' ');
+  const existing = categoryList().find(c => fold(c) === fold(clean));
+  return existing || clean.charAt(0).toLocaleUpperCase('pt-BR') + clean.slice(1);
+}
+
+// Soma meses a uma data ISO, mantendo o dia (ou o último dia do mês, se não existir).
+function addMonths(iso, n) {
+  const [y, m, d] = String(iso).split('-').map(Number);
+  const last = new Date(y, m - 1 + n + 1, 0).getDate();
+  return new Date(y, m - 1 + n, Math.min(d, last)).toLocaleDateString('sv-SE');
+}
+
+// Conta recorrente paga: cria a do mês seguinte, uma única vez.
+function rollRecurring(mod, record) {
+  if (mod !== 'Contas fixas' || record.Recorrente !== 'Sim' || record.Status !== 'Pago' || !record.Vencimento) return;
+  const next = addMonths(record.Vencimento, 1);
+  if (rows(mod).some(x => fold(x.Descrição) === fold(record.Descrição) && x.Vencimento === next)) return;
+  db[mod] = [...rows(mod), {Descrição: record.Descrição, Vencimento: next, Valor: record.Valor, Recorrente: 'Sim', Status: 'Pendente'}];
+  toast(`${record.Descrição}: próxima conta criada para ${dateBR(next)}.`, 'success');
+}
+
+// Divide o valor total em parcelas mensais; os centavos que sobram vão nas primeiras.
+function splitInstallments(record, count) {
+  const total = cents(record.Valor), base = Math.floor(total / count), rest = total - base * count;
+  return Array.from({length: count}, (_, i) => {
+    const part = {...record, Descrição: `${record.Descrição} (${i + 1}/${count})`,
+      Vencimento: addMonths(record.Vencimento, i), Valor: ((base + (i < rest ? 1 : 0)) / 100).toFixed(2)};
+    if (i > 0) {
+      part.Status = 'Pendente';
+      delete part.Pagamento;
+    }
+    return part;
+  });
+}
+
+function budgetPanel(month, compact) {
+  const budgets = rows('Orçamentos');
+  if (!budgets.length) {
+    return compact ? `<section class="panel budgets"><h3>${icon('Orçamentos')} Orçamento do mês</h3><p class="muted">Defina limites de gasto por categoria e acompanhe aqui quanto ainda pode gastar.</p><button data-go="Orçamentos">Criar orçamento</button></section>` : '';
+  }
+  const spent = Object.create(null);
+  for (const x of ledger()) {
+    if (x.Tipo === 'Despesa' && x.Data.startsWith(month)) spent[fold(x.Categoria)] = (spent[fold(x.Categoria)] || 0) + cents(x.Valor);
+  }
+  const items = budgets.map(b => {
+    const used = (spent[fold(b.Categoria)] || 0) / 100, limit = Number(b['Valor limite']);
+    const pct = limit > 0 ? Math.floor(used / limit * 100) : 0; // para baixo: 99,6% não vira 100%
+    const state = pct > 100 ? 'over' : pct >= 80 ? 'warn' : '';
+    const note = used > limit ? `Excedido em ${money(used - limit)}` : `Restam ${money(limit - used)}`;
+    return `<div class="category budget ${state}"><div>${esc(b.Categoria)} <strong>${pct}%</strong></div>
+      <div class="track"><div class="fill ${state}" style="width:${Math.min(100, pct)}%"></div></div>
+      <small class="amount">${money(used)} de ${money(limit)} · ${note}</small></div>`;
+  }).join('');
+  return compact
+    ? `<section class="panel budgets"><h3>${icon('Orçamentos')} Orçamento do mês</h3>${items}<button data-go="Orçamentos">Gerenciar orçamentos</button></section>`
+    : `<section class="panel budgets"><h3>Uso no mês selecionado</h3><div class="goal-list">${items}</div></section>`;
+}
+
+// ---- Extrato bancário (OFX ou CSV), lido apenas no navegador
+const CATEGORY_RULES = [
+  ['Salário', /salario|folha|pagto sal|proventos/],
+  ['Assinaturas', /netflix|spotify|prime video|amazon prime|youtube|icloud|disney|hbo|deezer|google one/],
+  ['Alimentação', /mercado|supermerc|padaria|restaurante|ifood|lanchonete|acougue|hortifruti|atacad|assai|carrefour|pao de acucar|rappi/],
+  ['Transporte', /uber|\b99\b|posto|combust|ipiranga|shell|estacion|pedagio|sem parar|metro|onibus|bilhete/],
+  ['Moradia', /aluguel|condominio|energia|enel|cemig|copel|light|sabesp|agua|internet|vivo|claro|\btim\b|\boi\b|comgas/],
+  ['Saúde', /farmacia|drogaria|droga raia|drogasil|hospital|clinica|laboratorio|unimed|amil|odonto/],
+  ['Educação', /escola|faculdade|curso|udemy|alura|livraria/],
+  ['Lazer', /cinema|ingresso|show|teatro|viagem|hotel|airbnb|steam|playstation/],
+  ['Transferências', /\bpix\b|\bted\b|\bdoc\b|transf/],
+];
+const guessCategory = desc => (CATEGORY_RULES.find(([, rule]) => rule.test(fold(desc))) || ['Outros'])[0];
+
+// "1.234,56", "-1234.56" ou "R$ 10,00" viram número.
+function parseAmount(text) {
+  let s = String(text).replace(/[^\d,.\-+]/g, '');
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  const n = Number(s);
+  return Number.isFinite(n) ? n : NaN;
+}
+
+function parseDate(text) {
+  const s = String(text).trim();
+  let m = s.match(/^(\d{4})-?(\d{2})-?(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = s.match(/^(\d{2})\/(\d{2})\/(\d{2,4})/);
+  if (m) return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2]}-${m[1]}`;
+  return '';
+}
+
+function parseOFX(text) {
+  return [...text.matchAll(/<STMTTRN>([\s\S]*?)(?:<\/STMTTRN>|(?=<STMTTRN>)|<\/BANKTRANLIST>)/gi)].map(([, block]) => {
+    const tag = name => (block.match(new RegExp(`<${name}>([^<\\r\\n]*)`, 'i')) || [])[1]?.trim() || '';
+    return {date: parseDate(tag('DTPOSTED')), desc: tag('MEMO') || tag('NAME'), amount: parseAmount(tag('TRNAMT').replace(',', '.'))};
+  });
+}
+
+function parseCSV(text) {
+  const lines = text.split(/\r?\n/).filter(l => l.trim());
+  if (!lines.length) return [];
+  const sep = (lines[0].match(/;/g) || []).length >= (lines[0].match(/,/g) || []).length ? ';' : ',';
+  const split = line => [...line.matchAll(new RegExp(`("([^"]|"")*"|[^${sep}]*)(${sep}|$)`, 'g'))]
+    .slice(0, -1).map(m => m[1].replace(/^"|"$/g, '').replace(/""/g, '"').trim());
+  const head = split(lines[0]).map(fold);
+  const find = re => head.findIndex(h => re.test(h));
+  let col = {date: find(/^data|date/), desc: find(/descri|histor|lancamento|estabelec|memo|title|titulo/), amount: find(/^valor|amount|quantia/)};
+  const hasHeader = col.date >= 0 && col.amount >= 0;
+  if (!hasHeader) col = {date: 0, desc: 1, amount: 2};
+  return lines.slice(hasHeader ? 1 : 0).map(split).map(cells => ({
+    date: parseDate(cells[col.date] ?? ''), desc: cells[col.desc] ?? '', amount: parseAmount(cells[col.amount] ?? '')
+  }));
+}
+
+async function importStatement(file) {
+  if (file.size > 2 * 1024 * 1024) return toast('Arquivo grande demais. Use um extrato de até 2 MB.', 'error');
+  const bytes = await file.arrayBuffer();
+  let text;
+  try {
+    text = new TextDecoder('utf-8', {fatal: true}).decode(bytes);
+  } catch {
+    text = new TextDecoder('windows-1252').decode(bytes); // bancos brasileiros costumam usar este formato
+  }
+  const parsed = (/<OFX>|<STMTTRN>/i.test(text) ? parseOFX(text) : parseCSV(text))
+    .filter(t => t.date && Number.isFinite(t.amount) && t.amount !== 0).slice(0, 5000);
+  if (!parsed.length) return toast('Nenhum lançamento reconhecido. Confira se o arquivo é um extrato OFX ou CSV.', 'error');
+  const key = x => `${x.Data}|${cents(x.Valor)}|${fold(x.Descrição)}`;
+  const known = new Set(rows('Movimentações').map(key));
+  const fresh = [];
+  for (const t of parsed) {
+    const record = {Descrição: (t.desc || 'Lançamento importado').slice(0, 500), Tipo: t.amount < 0 ? 'Despesa' : 'Receita',
+      Categoria: canonicalCategory(guessCategory(t.desc)), Data: t.date, Valor: Math.round(Math.abs(t.amount) * 100) / 100};
+    if (known.has(key(record))) continue;
+    known.add(key(record));
+    fresh.push(record);
+  }
+  const skipped = parsed.length - fresh.length;
+  if (!fresh.length) return toast(`Todos os ${parsed.length} lançamentos deste extrato já estavam cadastrados.`);
+  const income = fresh.filter(x => x.Tipo === 'Receita').length;
+  if (!await askConfirm({
+    title: 'Importar extrato',
+    text: `${fresh.length} lançamento${fresh.length === 1 ? '' : 's'} novo${fresh.length === 1 ? '' : 's'}: ${income} receita${income === 1 ? '' : 's'} e ${fresh.length - income} despesa${fresh.length - income === 1 ? '' : 's'}.${skipped ? ` ${skipped} já existia${skipped === 1 ? '' : 'm'} e ${skipped === 1 ? 'será ignorado' : 'serão ignorados'}.` : ''} As categorias são sugeridas e podem ser editadas depois.`,
+    confirm: 'Importar'
+  })) return;
+  db['Movimentações'] = [...rows('Movimentações'), ...fresh];
+  save();
+  render();
+  toast(`${fresh.length} lançamento${fresh.length === 1 ? '' : 's'} importado${fresh.length === 1 ? '' : 's'}.`, 'success');
+}
+
 function render() {
+
   document.title = 'Finance Dev Core - ' + page;
   $('new-entry').hidden = page !== 'Visão geral';
   $('title').textContent = page;
@@ -389,9 +566,11 @@ function render() {
     const m = $('month').value,
       salMonth = page === 'Salário' ? salaryMonth(m) : 0,
       salAll = page === 'Salário' ? sumReais(rows('Salário'), x => x.Valor) : 0,
-      hint = page === 'Salário' ? 'Registre os valores recebidos do seu salário. Eles entram automaticamente nas receitas e no saldo.' : page === 'Movimentações' ? 'Registre entradas e saídas já realizadas para atualizar o saldo e o resultado mensal.' : payable.includes(page) ? 'Clique no item ou altere o status na tabela. Apenas registros pagos entram no saldo. Não duplique pagamentos em Movimentações.' : '';
+      hint = page === 'Salário' ? 'Registre os valores recebidos do seu salário. Eles entram automaticamente nas receitas e no saldo.' : page === 'Movimentações' ? 'Registre entradas e saídas já realizadas para atualizar o saldo e o resultado mensal.' : page === 'Orçamentos' ? 'Defina um limite mensal por categoria. O gasto do mês selecionado soma as despesas pagas dessa categoria.' : payable.includes(page) ? 'Clique no item ou altere o status na tabela. Apenas registros pagos entram no saldo. Não duplique pagamentos em Movimentações.' + (page === 'Cartões' ? ' Em compras parceladas, informe o valor total e o número de parcelas: uma fatura é criada por mês.' : page === 'Contas fixas' ? ' Contas recorrentes geram a do mês seguinte quando são pagas.' : '') : '';
     const salary = page === 'Salário' ? `<div class="cards">${metric('Salário no mês', salMonth, 'green')}${metric('Total de salários', salAll, 'accent')}</div>` : '';
     html = salary + renderRecords(fields, hint);
+    if (page === 'Orçamentos' && rows(page).length) html = budgetPanel(m, false) + html;
+    if (page === 'Movimentações') html = `<section class="panel import-bar"><div><h3>Importar extrato bancário</h3><p class="muted">Arquivo OFX ou CSV do seu banco. O arquivo é lido só neste navegador e lançamentos repetidos são ignorados.</p></div><button type="button" id="import-statement">Escolher arquivo</button><input type="file" id="statement-file" accept=".ofx,.csv,.txt" hidden></section>` + html;
     if (page === 'Metas' && rows(page).length) {
       html = `<section class="goal-list">${rows(page).map((goal,i) =>
         `<div class="panel">${goalProgress(goal)}<button data-edit="${i}">Atualizar meta</button></div>`).join('')}</section>` + html;
@@ -429,12 +608,19 @@ function render() {
     event.preventDefault();
     const previous = rows(page)[editingIndex];
     const record = {...previous, ...Object.fromEntries(new FormData(form))};
+    const installments = Math.min(48, Math.max(1, parseInt(record.Parcelas, 10) || 1));
+    delete record.Parcelas;
+    if ('Categoria' in record) record.Categoria = canonicalCategory(record.Categoria);
     if (payable.includes(page)) {
       if (record.Status === 'Pago') record.Pagamento ??= new Date().toLocaleDateString('sv-SE');
       else delete record.Pagamento;
     }
     if (previous) db[page][editingIndex] = record;
-    else db[page] = [...rows(page), record];
+    else if (installments > 1) {
+      db[page] = [...rows(page), ...splitInstallments(record, installments)];
+      toast(`${installments} parcelas criadas, uma por mês a partir de ${dateBR(record.Vencimento)}.`, 'success');
+    } else db[page] = [...rows(page), record];
+    rollRecurring(page, record);
     editingIndex = null;
     save();
     render();
@@ -499,6 +685,15 @@ $('content').onclick = e => {
   }
 };
 $('month').onchange = render;
+$('content').addEventListener('click', e => {
+  if (e.target.id === 'import-statement') $('statement-file').click();
+});
+$('content').addEventListener('change', e => {
+  if (e.target.id !== 'statement-file') return;
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (file) importStatement(file);
+});
 $('content').onchange = e => {
   if (e.target.dataset.status === undefined) return;
   setStatus(page, Number(e.target.dataset.status), e.target.value);
@@ -684,6 +879,7 @@ function dashboard() {
     ${rows('Metas').map(goalProgress).join('')||'<p class="muted">Comece cadastrando uma meta.</p>'}
     <button data-go="Metas">Gerenciar metas</button>
   </section>
+  ${budgetPanel(m, true)}
   ${salarySummary(m)}
   <div class="panel"><h3>Fluxo financeiro · ${year}</h3><div class="legend"><span class="green">● Receitas</span> <span class="red">● Despesas</span></div>${months.flat().some(Boolean) ? `<div class="chart">${months.map(([a,b],i)=>`<div class="monthbar" style="--m:${i}"><div class="pair"><div class="income" style="height:${a/max*100}%" title="Receitas: ${money(a)}"></div><div class="expense" style="height:${b/max*100}%" title="Despesas: ${money(b)}"></div></div><small>${['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'][i]}</small></div>`).join('')}</div>` : '<p class="muted">Nenhum lançamento neste ano.</p>'}</div>
 `;
