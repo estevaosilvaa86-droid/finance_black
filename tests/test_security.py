@@ -370,6 +370,15 @@ class SecurityTests(unittest.TestCase):
             self.assertEqual(self.save_dashboard(budget(value)).status_code, 422, value)
         self.assertEqual(self.save_dashboard({'Orçamentos': [{'Categoria': 'X'}]}).status_code, 422)
 
+    def test_goal_deadline_is_optional_and_validated(self):
+        self.register()
+        self.login()
+        goal = lambda **extra: {'Metas': [dict({'Objetivo': 'Reserva', 'Valor alvo': '1000', 'Valor guardado': '0'}, **extra)]}
+        self.assertEqual(self.save_dashboard(goal()).status_code, 200)  # metas antigas, sem prazo
+        self.assertEqual(self.save_dashboard(goal(Prazo='2027-06-30')).status_code, 200)
+        for value in ('30/06/2027', 'amanhã', '2027-02-30'):
+            self.assertEqual(self.save_dashboard(goal(Prazo=value)).status_code, 422, value)
+
     def test_audit_log_records_who_when_what_without_values(self):
         self.register()
         self.login()

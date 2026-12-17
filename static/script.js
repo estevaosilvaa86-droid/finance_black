@@ -21,7 +21,7 @@ const modules = {
   'Cartões': ['Cartão', 'Descrição', 'Vencimento', 'Valor', 'Status'],
   'Contas fixas': ['Descrição', 'Vencimento', 'Valor', 'Recorrente', 'Status'],
   'Dívidas': ['Credor', 'Vencimento', 'Valor', 'Status'],
-  'Metas': ['Objetivo', 'Valor alvo', 'Valor guardado'],
+  'Metas': ['Objetivo', 'Valor alvo', 'Valor guardado', 'Prazo'],
   'Investimentos': ['Ativo', 'Valor aplicado', 'Valor atual'],
   'Orçamentos': ['Categoria', 'Valor limite'],
   'Resumo anual': null
@@ -39,6 +39,8 @@ let pendingSaves = 0;
 let editingIndex = null;
 let searchTerm = '';
 let recordFilter = '';
+let recordPeriod = 'month'; // 'month' (mês selecionado) ou 'all'
+const OPTIONAL_INPUTS = ['Prazo'];
 
 const sections = {
   'Painel': ['Visão geral', 'Resumo anual'],
@@ -218,8 +220,8 @@ const paths = {
 const icon = key => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[key] || paths.Salário}"/></svg>`;
 const shortcuts = {'Visão geral':'Início','Movimentações':'Lançamentos','Contas fixas':'Contas','Metas':'Metas'};
 
-function metric(label, value, color, note = '') {
-  return `<div class="metric"><small>${icon(color)}${label}</small><strong class="${color}" data-value="${Number(value) || 0}">${money(value)}</strong>${note}</div>`
+function metric(label, value, color, note = '', iconKey = color) {
+  return `<div class="metric"><small>${icon(iconKey)}${label}</small><strong class="${color}" data-value="${Number(value) || 0}">${money(value)}</strong>${note}</div>`
 }
 
 // ---- Movimento ------------------------------------------------------------
@@ -267,16 +269,63 @@ function playEntrance() {
 }
 
 function annual() {
-  let year = $('month').value.slice(0, 4),
-    data = Array.from({
-      length: 12
-    }, (_, i) => {
-      let [r, d] = totals(year + '-' + String(i + 1).padStart(2, '0'));
-      return [new Date(2000, i, 1).toLocaleString('pt-BR', {
-        month: 'short'
-      }), r, d]
+  const year = $('month').value.slice(0, 4),
+    data = Array.from({length: 12}, (_, i) => {
+      const [r, d] = totals(year + '-' + String(i + 1).padStart(2, '0'));
+      return [new Date(2000, i, 1).toLocaleString('pt-BR', {month: 'long'}), r, d];
     });
-  return `<div class="panel"><h3>Desempenho anual • ${year}</h3><div class="scroll"><table><thead><tr><th>Mês</th><th>Receitas</th><th>Despesas</th><th>Resultado</th></tr></thead><tbody>${data.map(([m,r,d])=>`<tr><td>${m}</td><td class="green">${money(r)}</td><td class="red">${money(d)}</td><td>${money(r-d)}</td></tr>`).join('')}</tbody></table></div></div>`
+  const income = sumReais(data, x => x[1]), expense = sumReais(data, x => x[2]);
+  const result = (cents(income) - cents(expense)) / 100;
+  const rate = (r, d) => r > 0 ? percent((r - d) / r) : '—';
+  const line = (label, r, d, tag = 'td') => {
+    const net = (cents(r) - cents(d)) / 100;
+    const tone = (value, cls) => value ? cls : 'zero';
+    return `<tr><${tag}>${label}</${tag}><td class="${tone(r, 'green')}">${money(r)}</td><td class="${tone(d, 'red')}">${money(d)}</td><td class="${tone(net, net > 0 ? 'green' : 'red')}">${money(net)}</td><td>${rate(r, d)}</td></tr>`;
+  };
+  return `<div class="cards">
+    ${metric('Receitas no ano', income, 'green')}
+    ${metric('Despesas no ano', expense, 'red')}
+    ${metric('Resultado do ano', result, result >= 0 ? 'green' : 'red', `<small class="amount">Taxa de poupança: ${rate(income, expense)}</small>`)}
+  </div>
+  <div class="panel"><div class="panel-head"><h3>Desempenho anual • ${year}</h3><button type="button" id="export-year">Exportar CSV do ano</button></div>
+  <div class="scroll"><table class="annual"><thead><tr><th>Mês</th><th>Receitas</th><th>Despesas</th><th>Resultado</th><th>Poupança</th></tr></thead>
+  <tbody>${data.map(([m, r, d]) => line(m, r, d)).join('')}</tbody>
+  <tfoot>${line('Total', income, expense, 'th')}</tfoot></table></div>
+  <p class="muted">O CSV traz todos os lançamentos realizados no ano (receitas, despesas e contas pagas) e abre no Excel ou no Google Planilhas.</p></div>`;
+}
+
+// Texto que começa com = + - @ vira fórmula na planilha; o apóstrofo impede isso.
+const csvCell = value => {
+  const text = String(value ?? '');
+  return `"${(/^[=+\-@\t\r]/.test(text) ? "'" + text : text).replace(/"/g, '""')}"`;
+};
+
+function exportYear() {
+  const year = $('month').value.slice(0, 4);
+  const entries = ledger().filter(x => x.Data.startsWith(year)).sort((a, b) => a.Data.localeCompare(b.Data));
+  if (!entries.length) return toast(`Nenhum lançamento em ${year} para exportar.`);
+  const amount = x => ((x.Tipo === 'Receita' ? 1 : -1) * cents(x.Valor) / 100).toFixed(2).replace('.', ',');
+  const lines = [['Data', 'Descrição', 'Categoria', 'Tipo', 'Valor', 'Origem'].map(csvCell).join(';'),
+    ...entries.map(x => [dateBR(x.Data), x.Descrição, x.Categoria, x.Tipo, amount(x), x._module].map(csvCell).join(';'))];
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], {type: 'text/csv;charset=utf-8'}));
+  link.download = `finance-dev-core-${year}.csv`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  toast(`${entries.length} lançamento${entries.length === 1 ? '' : 's'} exportado${entries.length === 1 ? '' : 's'}.`, 'success');
+}
+
+function portfolioCards() {
+  const list = rows('Investimentos');
+  if (!list.length) return '';
+  const applied = sumReais(list, x => x['Valor aplicado']), current = sumReais(list, x => x['Valor atual']);
+  const gain = (cents(current) - cents(applied)) / 100;
+  const note = applied > 0 ? `<small class="amount">${percent(gain / applied, 2)} sobre o valor aplicado</small>` : '';
+  return `<div class="cards">
+    ${metric('Total aplicado', applied, 'accent', '', 'Salário')}
+    ${metric('Valor atual', current, 'Investimentos', '', 'Investimentos')}
+    ${metric('Rendimento', gain, gain >= 0 ? 'green' : 'red', note)}
+  </div>`;
 }
 
 function navigate(nextPage) {
@@ -284,9 +333,48 @@ function navigate(nextPage) {
     editingIndex = null;
     searchTerm = '';
     recordFilter = '';
+    recordPeriod = 'month';
     page = nextPage;
   }
   render();
+}
+
+const dateField = fields => fields.find(field => field === 'Data' || field === 'Vencimento');
+
+// Lançamentos realizados: mais recentes primeiro. Contas a pagar: próximo vencimento primeiro.
+function recordOrder(entries, fields) {
+  const field = dateField(fields), order = entries.map((_, index) => index);
+  if (!field) return order;
+  const newestFirst = !payable.includes(page);
+  return order.sort((a, b) => {
+    const byDate = String(entries[a][field] ?? '').localeCompare(String(entries[b][field] ?? ''));
+    return (newestFirst ? -byDate : byDate) || (newestFirst ? b - a : a - b);
+  });
+}
+
+// Mês selecionado; nas contas a pagar, pendências atrasadas continuam visíveis.
+function inPeriod(entry) {
+  const field = dateField(modules[page]);
+  if (!field || recordPeriod === 'all') return true;
+  const day = String(entry[field] ?? ''), month = $('month').value;
+  if (day.startsWith(month)) return true;
+  return payable.includes(page) && status(page, entry) !== 'Pago' && day.slice(0, 7) < month;
+}
+
+function investmentGain(record) {
+  const applied = Number(record['Valor aplicado']), gain = (cents(record['Valor atual']) - cents(applied)) / 100;
+  const pct = applied > 0 ? (gain / applied).toLocaleString('pt-BR', {style: 'percent', maximumFractionDigits: 2, signDisplay: 'exceptZero'}) : '—';
+  return `<td class="amount ${gain >= 0 ? 'green' : 'red'}">${gain > 0 ? '+' : gain < 0 ? '−' : ''}${money(Math.abs(gain))} · ${pct}</td>`;
+}
+
+function valueCell(field, record) {
+  if (page === 'Movimentações' && field === 'Valor') {
+    const income = record.Tipo === 'Receita';
+    return `<td class="${income ? 'green' : 'red'}">${income ? '+' : '−'} ${money(record.Valor)}</td>`;
+  }
+  if (field.includes('Valor')) return `<td>${money(record[field])}</td>`;
+  if (['Data', 'Vencimento', 'Prazo'].includes(field)) return `<td>${record[field] ? dateBR(record[field]) : '—'}</td>`;
+  return `<td>${esc(record[field])}</td>`;
 }
 
 function renderRecords(fields, hint) {
@@ -298,6 +386,10 @@ function renderRecords(fields, hint) {
     <option value="">Todos</option>
     ${options.map(value => `<option ${value === recordFilter ? 'selected' : ''}>${value}</option>`).join('')}
   </select></label>` : '';
+  const period = dateField(fields) ? `<label>Período<select id="record-period">
+    <option value="month" ${recordPeriod === 'month' ? 'selected' : ''}>Mês selecionado</option>
+    <option value="all" ${recordPeriod === 'all' ? 'selected' : ''}>Todos os períodos</option>
+  </select></label>` : '';
 
   const inputs = fields.map(field => {
     const value = field === 'Status' && entry ? status(page, entry) : entry?.[field] ?? '';
@@ -305,10 +397,11 @@ function renderRecords(fields, hint) {
     if (choices) {
       return `<label>${field}<select name="${field}">${choices.map(choice => `<option ${choice === value ? 'selected' : ''}>${choice}</option>`).join('')}</select></label>`;
     }
-    const attributes = field.includes('Valor') ? 'type="number" min="0" step="0.01"' :
-      field === 'Data' || field === 'Vencimento' ? 'type="date"' : 'type="text" maxlength="500"';
+    const attributes = field.includes('Valor') ? 'type="number" min="0" step="0.01" inputmode="decimal"' :
+      ['Data', 'Vencimento', 'Prazo'].includes(field) ? 'type="date"' : 'type="text" maxlength="500"';
     const list = field === 'Categoria' ? ' list="category-options" autocomplete="off"' : '';
-    return `<label>${field}<input required name="${field}" ${attributes}${list} value="${esc(value)}"></label>`;
+    const optional = OPTIONAL_INPUTS.includes(field);
+    return `<label>${field}${optional ? ' <span class="optional">(opcional)</span>' : ''}<input ${optional ? '' : 'required'} name="${field}" ${attributes}${list} value="${esc(value)}"></label>`;
   });
   if (page === 'Cartões' && !entry) {
     inputs.push('<label>Parcelas<input required name="Parcelas" type="number" min="1" max="48" step="1" value="1"></label>');
@@ -317,7 +410,9 @@ function renderRecords(fields, hint) {
     inputs.push(`<datalist id="category-options">${categoryList().map(c => `<option value="${esc(c)}">`).join('')}</datalist>`);
   }
 
-  const tableRows = entries.map((record, index) => {
+  const gainColumn = page === 'Investimentos';
+  const tableRows = recordOrder(entries, fields).map(index => {
+    const record = entries[index];
     const cells = fields.map(field => {
       if (field === 'Status') {
         const current = status(page, record);
@@ -326,8 +421,9 @@ function renderRecords(fields, hint) {
         </select></td>`;
       }
       if (field === 'Recorrente') return `<td>${record.Recorrente === 'Sim' ? 'Todo mês' : 'Não'}</td>`;
-      return `<td>${field.includes('Valor') ? money(record[field]) : ['Data','Vencimento'].includes(field) ? dateBR(record[field]) : esc(record[field])}</td>`;
+      return valueCell(field, record);
     });
+    if (gainColumn) cells.push(investmentGain(record));
     return `<tr data-record="${index}">
       ${cells.join('')}
       <td><div class="record-actions">
@@ -351,30 +447,59 @@ function renderRecords(fields, hint) {
     <h3>Registros</h3>
     <div class="record-filters">
       <label>Buscar registros<input type="search" id="record-search" value="${esc(searchTerm)}" placeholder="Buscar nesta seção"></label>
+      ${period}
       ${filter}
     </div>
     <div class="scroll">
-      <table><thead><tr>${fields.map(field => `<th>${field}</th>`).join('')}<th>Ações</th></tr></thead>
+      <table><thead><tr>${fields.map(field => `<th>${field}</th>`).join('')}${gainColumn ? '<th>Rendimento</th>' : ''}<th>Ações</th></tr></thead>
       <tbody>${tableRows.join('')}</tbody></table>
     </div>
-    <p class="muted record-count" id="record-count" role="status"></p>
+    <div class="record-footer">
+      <p class="muted record-count" id="record-count" role="status"></p>
+      <p class="record-totals amount" id="record-totals"></p>
+    </div>
   </div>`;
+}
+
+// Soma dos registros visíveis, para conferir o filtro como num extrato.
+function recordTotals(visible) {
+  const sum = list => sumReais(list, x => x.Valor);
+  if (page === 'Movimentações' || page === 'Salário') {
+    const income = sum(visible.filter(x => page === 'Salário' || x.Tipo === 'Receita'));
+    const expense = sum(visible.filter(x => page !== 'Salário' && x.Tipo === 'Despesa'));
+    if (page === 'Salário') return `<span>Total <b class="green">${money(income)}</b></span>`;
+    const net = (cents(income) - cents(expense)) / 100;
+    return `<span>Entradas <b class="green">${money(income)}</b></span><span>Saídas <b class="red">${money(expense)}</b></span><span>Saldo <b class="${net >= 0 ? 'green' : 'red'}">${money(net)}</b></span>`;
+  }
+  if (payable.includes(page)) {
+    const paid = sum(visible.filter(x => status(page, x) === 'Pago'));
+    const open = sum(visible.filter(x => status(page, x) !== 'Pago'));
+    return `<span>Pago <b class="green">${money(paid)}</b></span><span>Em aberto <b class="pending">${money(open)}</b></span>`;
+  }
+  if (page === 'Investimentos') {
+    const applied = sumReais(visible, x => x['Valor aplicado']), current = sumReais(visible, x => x['Valor atual']);
+    const gain = (cents(current) - cents(applied)) / 100;
+    return `<span>Aplicado <b>${money(applied)}</b></span><span>Atual <b>${money(current)}</b></span><span>Rendimento <b class="${gain >= 0 ? 'green' : 'red'}">${money(gain)}</b></span>`;
+  }
+  return '';
 }
 
 function filterRecords() {
   const normalize = value => String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   const query = normalize(searchTerm.trim());
   const entries = rows(page);
-  let visible = 0;
+  const visible = [];
   document.querySelectorAll('[data-record]').forEach(element => {
     const entry = entries[Number(element.dataset.record)];
     const matches = Object.values(entry).some(value => normalize(value).includes(query) || dateBR(value).includes(query));
     const selectedValue = modules[page].includes('Status') ? status(page, entry) : entry.Tipo;
-    element.hidden = !matches || (recordFilter !== '' && recordFilter !== selectedValue);
-    if (!element.hidden) visible++;
+    element.hidden = !matches || !inPeriod(entry) || (recordFilter !== '' && recordFilter !== selectedValue);
+    if (!element.hidden) visible.push(entry);
   });
   $('record-count').textContent = !entries.length ? 'Nenhum registro cadastrado.' :
-    !visible ? 'Nenhum registro encontrado.' : `${visible} de ${entries.length} registros`;
+    !visible.length ? (recordPeriod === 'month' && dateField(modules[page]) && !query && !recordFilter ? 'Nenhum registro neste mês. Escolha "Todos os períodos" para ver os demais.' : 'Nenhum registro encontrado.') :
+    `${visible.length} de ${entries.length} registros`;
+  $('record-totals').innerHTML = visible.length ? recordTotals(visible) : '';
 }
 
 // ---- Funções financeiras: categorias, recorrência, parcelas, orçamentos e extrato
@@ -566,10 +691,11 @@ function render() {
     const m = $('month').value,
       salMonth = page === 'Salário' ? salaryMonth(m) : 0,
       salAll = page === 'Salário' ? sumReais(rows('Salário'), x => x.Valor) : 0,
-      hint = page === 'Salário' ? 'Registre os valores recebidos do seu salário. Eles entram automaticamente nas receitas e no saldo.' : page === 'Movimentações' ? 'Registre entradas e saídas já realizadas para atualizar o saldo e o resultado mensal.' : page === 'Orçamentos' ? 'Defina um limite mensal por categoria. O gasto do mês selecionado soma as despesas pagas dessa categoria.' : payable.includes(page) ? 'Clique no item ou altere o status na tabela. Apenas registros pagos entram no saldo. Não duplique pagamentos em Movimentações.' + (page === 'Cartões' ? ' Em compras parceladas, informe o valor total e o número de parcelas: uma fatura é criada por mês.' : page === 'Contas fixas' ? ' Contas recorrentes geram a do mês seguinte quando são pagas.' : '') : '';
+      hint = page === 'Salário' ? 'Registre os valores recebidos do seu salário. Eles entram automaticamente nas receitas e no saldo.' : page === 'Movimentações' ? 'Registre entradas e saídas já realizadas para atualizar o saldo e o resultado mensal.' : page === 'Orçamentos' ? 'Defina um limite mensal por categoria. O gasto do mês selecionado soma as despesas pagas dessa categoria.' : page === 'Metas' ? 'Com um prazo, o painel mostra quanto guardar por mês para chegar ao valor alvo.' : page === 'Investimentos' ? 'Atualize o valor atual periodicamente (pelo extrato da corretora) para acompanhar o rendimento.' : payable.includes(page) ? 'Clique no item ou altere o status na tabela. Apenas registros pagos entram no saldo. Não duplique pagamentos em Movimentações.' + (page === 'Cartões' ? ' Em compras parceladas, informe o valor total e o número de parcelas: uma fatura é criada por mês.' : page === 'Contas fixas' ? ' Contas recorrentes geram a do mês seguinte quando são pagas.' : '') : '';
     const salary = page === 'Salário' ? `<div class="cards">${metric('Salário no mês', salMonth, 'green')}${metric('Total de salários', salAll, 'accent')}</div>` : '';
     html = salary + renderRecords(fields, hint);
     if (page === 'Orçamentos' && rows(page).length) html = budgetPanel(m, false) + html;
+    if (page === 'Investimentos') html = portfolioCards() + html;
     if (page === 'Movimentações') html = `<section class="panel import-bar"><div><h3>Importar extrato bancário</h3><p class="muted">Arquivo OFX ou CSV do seu banco. O arquivo é lido só neste navegador e lançamentos repetidos são ignorados.</p></div><button type="button" id="import-statement">Escolher arquivo</button><input type="file" id="statement-file" accept=".ofx,.csv,.txt" hidden></section>` + html;
     if (page === 'Metas' && rows(page).length) {
       html = `<section class="goal-list">${rows(page).map((goal,i) =>
@@ -583,8 +709,8 @@ function render() {
   $('content').innerHTML = html;
   if (entering) playEntrance();
   for (const table of $('content').querySelectorAll('table')) {
-    const labels = [...table.querySelectorAll('th')].map(th => th.textContent);
-    table.querySelectorAll('tbody td').forEach(td => td.dataset.label = labels[td.cellIndex]);
+    const labels = [...table.querySelectorAll('thead th')].map(th => th.textContent);
+    table.querySelectorAll('tbody td, tfoot td').forEach(td => td.dataset.label = labels[td.cellIndex]);
   }
   document.body.classList.toggle('private', hidden);
   const form = $('entry');
@@ -596,6 +722,10 @@ function render() {
   };
   if ($('record-filter')) $('record-filter').onchange = event => {
     recordFilter = event.target.value;
+    filterRecords();
+  };
+  if ($('record-period')) $('record-period').onchange = event => {
+    recordPeriod = event.target.value;
     filterRecords();
   };
   if ($('cancel-edit')) $('cancel-edit').onclick = () => {
@@ -610,6 +740,7 @@ function render() {
     const record = {...previous, ...Object.fromEntries(new FormData(form))};
     const installments = Math.min(48, Math.max(1, parseInt(record.Parcelas, 10) || 1));
     delete record.Parcelas;
+    for (const field of OPTIONAL_INPUTS) if (record[field] === '') delete record[field];
     if ('Categoria' in record) record.Categoria = canonicalCategory(record.Categoria);
     if (payable.includes(page)) {
       if (record.Status === 'Pago') record.Pagamento ??= new Date().toLocaleDateString('sv-SE');
@@ -687,6 +818,7 @@ $('content').onclick = e => {
 $('month').onchange = render;
 $('content').addEventListener('click', e => {
   if (e.target.id === 'import-statement') $('statement-file').click();
+  if (e.target.id === 'export-year') exportYear();
 });
 $('content').addEventListener('change', e => {
   if (e.target.id !== 'statement-file') return;
@@ -739,37 +871,65 @@ $('new-entry').onclick = () => {
   $('entry').elements[0].focus();
 };
 
-function salarySummary(month) {
-  const monthEnd = `${month}-31`;
-  const monthStart = `${month}-01`;
-  const salary = salaryMonth(month);
-  let previousBalance = 0;
-  let paidBills = 0;
+const monthEnd = month => {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(y, m, 0).toLocaleDateString('sv-SE');
+};
+const shiftMonth = (month, n) => addMonths(`${month}-01`, n).slice(0, 7);
+const percent = (value, digits = 1) => value.toLocaleString('pt-BR', {style: 'percent', maximumFractionDigits: digits});
+const daysUntil = (iso, today) => Math.round((Date.parse(iso) - Date.parse(today)) / 86400000);
 
-  for (const entry of ledger()) {
-    if (entry._module === 'Salário' && entry.Data < monthStart) {
-      previousBalance += cents(entry.Valor);
-    }
-    if (entry._module === 'Contas fixas') {
-      if (entry.Data < monthStart) previousBalance -= cents(entry.Valor);
-      else if (entry.Data <= monthEnd) paidBills += cents(entry.Valor);
-    }
-  }
-  previousBalance /= 100;
-  paidBills /= 100;
+// Contas, faturas e dívidas ainda não pagas.
+function openBills() {
+  return payable.flatMap(p => rows(p).map((x, i) => ({...x, _module: p, _index: i, n: x.Descrição || x.Credor || x.Cartão}))
+    .filter(x => status(p, x) !== 'Pago'));
+}
 
-  const remaining = (cents(previousBalance) + cents(salary) - cents(paidBills)) / 100;
-  return `<section class="panel" aria-labelledby="salary-summary-title">
-    <h3 id="salary-summary-title">Salário e contas fixas</h3>
-    <div class="cards">
-      ${metric('Saldo do mês anterior', previousBalance, previousBalance >= 0 ? 'green' : 'red')}
-      ${metric('Salário no mês', salary, 'accent')}
-      ${metric('Descontado no mês', paidBills, 'red')}
-      ${metric('Saldo de salário', remaining, remaining >= 0 ? 'green' : 'red')}
+function stat(label, value, note, tone = '') {
+  return `<div class="stat"><small>${label}</small><strong class="amount ${tone}">${value}</strong><span>${note}</span></div>`;
+}
+
+// Indicadores que um planejador financeiro olharia primeiro.
+function healthPanel(month, entries, income, expense) {
+  const balance = balanceAt(entries, month);
+  const bills = openBills();
+  const dueThisMonth = sumReais(bills.filter(x => String(x.Vencimento ?? '') <= monthEnd(month)), x => x.Valor);
+  const projected = (cents(balance) - cents(dueThisMonth)) / 100;
+  const result = (cents(income) - cents(expense)) / 100;
+  const savings = income > 0 ? result / income : null;
+  const invested = sumReais(rows('Investimentos'), x => x['Valor atual']);
+  const liabilities = sumReais(bills, x => x.Valor);
+  const netWorth = (cents(balance) + cents(invested) - cents(liabilities)) / 100;
+  const pastExpenses = [1, 2, 3].map(n => totals(shiftMonth(month, -n))[1]).filter(v => v > 0);
+  const avgExpense = pastExpenses.length ? pastExpenses.reduce((a, b) => a + b, 0) / pastExpenses.length : 0;
+  const reserve = avgExpense > 0 ? Math.max(0, balance + invested) / avgExpense : null;
+  const reserveTone = reserve === null ? '' : reserve >= 6 ? 'green' : reserve >= 3 ? 'pending' : 'red';
+  return `<section class="panel health" aria-labelledby="health-title">
+    <h3 id="health-title">${icon('Investimentos')} Saúde financeira</h3>
+    <div class="stats">
+      ${stat('Saldo previsto no fim do mês', money(projected), dueThisMonth ? `Saldo atual menos ${money(dueThisMonth)} a pagar até ${dateBR(monthEnd(month))}` : 'Nenhuma conta pendente até o fim do mês', projected >= 0 ? 'green' : 'red')}
+      ${stat('Taxa de poupança', savings === null ? '—' : percent(savings), savings === null ? 'Sem receitas neste mês' : `Resultado de ${money(result)}. O ideal é guardar 20% ou mais`, savings === null ? '' : savings >= .2 ? 'green' : savings >= 0 ? 'pending' : 'red')}
+      ${stat('Patrimônio líquido', money(netWorth), `Saldo + ${money(invested)} investidos − ${money(liabilities)} em aberto`, netWorth >= 0 ? 'accent' : 'red')}
+      ${stat('Reserva de emergência', reserve === null ? '—' : `${reserve.toLocaleString('pt-BR', {maximumFractionDigits: 1})} meses`, reserve === null ? 'Precisa de despesas nos 3 meses anteriores' : `Cobre o gasto médio de ${money(avgExpense)}/mês. O ideal é 6 meses`, reserveTone)}
     </div>
-    <p class="muted">O saldo anterior passa para o mês seguinte. As contas fixas entram no desconto pela data do pagamento.</p>
-    <button data-go="Salário">Salário</button>
-    <button type="button" data-go="Contas fixas">Ver contas fixas</button>
+  </section>`;
+}
+
+function deadlinesPanel(today) {
+  const bills = openBills().sort((a, b) => String(a.Vencimento ?? '').localeCompare(String(b.Vencimento ?? '')));
+  const overdue = bills.filter(x => x.Vencimento < today);
+  const when = x => {
+    const days = daysUntil(x.Vencimento, today);
+    if (days < 0) return `Atrasado há ${-days} dia${days === -1 ? '' : 's'}`;
+    return days === 0 ? 'Vence hoje' : days === 1 ? 'Vence amanhã' : `Vence em ${days} dias`;
+  };
+  return `<section class="panel deadlines">
+    <h3>${icon('Contas fixas')} Próximos vencimentos</h3>
+    ${overdue.length ? `<p class="alert">${overdue.length} conta${overdue.length === 1 ? '' : 's'} em atraso, somando <b class="amount">${money(sumReais(overdue, x => x.Valor))}</b>.</p>` : ''}
+    ${bills.slice(0, 5).map(x => `<button class="item" data-details="${x._index}" data-module="${esc(x._module)}">
+      <span>${esc(x.n)}<small class="${x.Vencimento < today ? 'red' : x.Vencimento === today ? 'pending' : ''}">${dateBR(x.Vencimento)} · ${when(x)}</small></span>
+      <strong class="amount">${money(x.Valor)}</strong></button>`).join('') || '<p class="muted">Nenhuma conta ou dívida pendente.</p>'}
+    <button data-go="Contas fixas">Ver contas</button>
   </section>`;
 }
 
@@ -790,7 +950,7 @@ function balanceChart(entries, month) {
   return `<div class="trend">
     <div class="scale amount"><span>Mín. ${money(min)}</span><span>Máx. ${money(min+range)}</span></div>
     <svg viewBox="0 0 600 180" role="img" aria-label="Saldo mensal" aria-hidden="${hidden}">
-      <path d="M0 45H600M0 90H600M0 135H600" stroke="#1F1F26"/>
+      <path d="M0 45H600M0 90H600M0 135H600" style="stroke:var(--line)"/>
       <polyline pathLength="1" points="${points.join(' ')}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
       ${points.map(([x,y],i) => `<circle style="--p:${i}" cx="${x}" cy="${y}" r="${i===5?5:4}" fill="currentColor"><title>${series[i].label}: ${money(values[i])}</title></circle>`).join('')}
     </svg>
@@ -823,80 +983,75 @@ function dashboard() {
     [r, d] = totals(m),
     all = ledger(),
     balance = balanceAt(all, m),
-    g = sumReais(rows('Metas'), x => x['Valor guardado']),
     year = m.slice(0, 4),
-    months = Array.from({
-      length: 12
-    }, (_, i) => totals(year + '-' + String(i + 1).padStart(2, '0'))),
+    months = Array.from({length: 12}, (_, i) => totals(year + '-' + String(i + 1).padStart(2, '0'))),
     max = Math.max(1, ...months.flat()),
     cats = Object.create(null);
   all.filter(x => x.Tipo === 'Despesa' && x.Data.startsWith(m)).forEach(x => cats[x.Categoria] = (cats[x.Categoria] || 0) + cents(x.Valor));
   for (const key in cats) cats[key] /= 100;
   const recent = all.filter(x => x.Data.startsWith(m)).sort((a, b) => b.Data.localeCompare(a.Data)).slice(0, 5),
-    today = new Date().toLocaleDateString('sv-SE'),
-    due = payable.flatMap(p => rows(p).map((x, i) => ({
-      ...x,
-      _module: p,
-      _index: i,
-      n: x.Descrição || x.Credor || x.Cartão
-    })).filter(x => status(p, x) !== 'Pago')).sort((a, b) => String(a.Vencimento ?? '').localeCompare(String(b.Vencimento ?? ''))).slice(0, 5);
-  const previous = new Date(Number(year), Number(m.slice(5))-2, 1).toLocaleDateString('sv-SE').slice(0,7);
-  const [pr,pd] = totals(previous);
-  function change(value, before) {
+    today = new Date().toLocaleDateString('sv-SE');
+  const previous = shiftMonth(m, -1);
+  const [pr, pd] = totals(previous);
+  // Para despesas, subir é ruim: a cor da variação segue o efeito no bolso.
+  function change(value, before, upIsGood = true) {
     const delta = value - before;
     const difference = before > 0
-      ? (delta / before).toLocaleString('pt-BR',{style:'percent', maximumFractionDigits:1, signDisplay:'exceptZero'})
+      ? (delta / before).toLocaleString('pt-BR', {style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero'})
       : (delta > 0 ? '+' : '') + money(delta);
-    return `<small class="amount">${difference} vs. mês anterior</small>`;
+    const tone = !delta ? '' : (delta > 0) === upIsGood ? 'good' : 'bad';
+    return `<small class="amount delta ${tone}">${delta > 0 ? '▲ ' : delta < 0 ? '▼ ' : ''}${difference} vs. mês anterior</small>`;
   }
-  const investments = sumReais(rows('Investimentos'), x => x['Valor atual']);
+  const saved = sumReais(rows('Metas'), x => x['Valor guardado']);
   return `<div class="cards overview">
-    ${metric('Saldo disponível',balance,'accent',change(balance,balanceAt(all,previous)))}
-    ${metric('Receitas do mês',r,'green',change(r,pr))}
-    ${metric('Despesas do mês',d,'red',change(d,pd))}
+    ${metric('Saldo disponível', balance, 'accent', change(balance, balanceAt(all, previous)))}
+    ${metric('Receitas do mês', r, 'green', change(r, pr))}
+    ${metric('Despesas do mês', d, 'red', change(d, pd, false))}
   </div>
-  <section class="panel deadlines">
-    <h3>${icon('Contas fixas')} Próximos vencimentos</h3>
-    ${due.map(x=>`<button class="item" data-details="${x._index}" data-module="${esc(x._module)}">
-      <span>${esc(x.n)}<small class="${x.Vencimento<today?'red':'pending'}">${dateBR(x.Vencimento)} · ${x.Vencimento<today?'Atrasado':x.Vencimento===today?'Vence hoje':'Pendente'}</small></span>
-      <strong class="amount">${money(x.Valor)}</strong></button>`).join('')||'<p class="muted">Nenhuma conta ou dívida pendente.</p>'}
-    <button data-go="Contas fixas">Ver contas</button>
-  </section>
+  ${healthPanel(m, all, r, d)}
+  <div class="dashgrid even">
+    ${deadlinesPanel(today)}
+    ${budgetPanel(m, true)}
+  </div>
   <div class="dashgrid">
-    <div class="panel"><h3>Saldo nos últimos 6 meses</h3>${balanceChart(all,m)}</div>
-    <div class="panel"><h3>Despesas por categoria</h3>${breakdown(cats,d)}</div>
+    <div class="panel"><h3>Saldo nos últimos 6 meses</h3>${balanceChart(all, m)}</div>
+    <div class="panel"><h3>Despesas por categoria</h3>${breakdown(cats, d)}</div>
   </div>
   <section class="panel">
     <h3>Últimos lançamentos</h3>${recentTable(recent)}
     <button data-go="Movimentações">Ver movimentações</button>
   </section>
-  <div class="cards">
-    ${metric('Resultado do mês',r-d,r>=d?'green':'red')}
-    ${metric('Guardado em metas',g,'accent')}
-    ${metric('Investimentos atuais',investments,'Investimentos')}
-  </div>
-  <section class="panel goals"><h3>Metas financeiras</h3>
-    ${rows('Metas').map(goalProgress).join('')||'<p class="muted">Comece cadastrando uma meta.</p>'}
+  <section class="panel goals"><h3>Metas financeiras${saved ? ` <span class="amount">${money(saved)} guardados</span>` : ''}</h3>
+    ${rows('Metas').map(goalProgress).join('') || '<p class="muted">Comece cadastrando uma meta.</p>'}
     <button data-go="Metas">Gerenciar metas</button>
   </section>
-  ${budgetPanel(m, true)}
-  ${salarySummary(m)}
-  <div class="panel"><h3>Fluxo financeiro · ${year}</h3><div class="legend"><span class="green">● Receitas</span> <span class="red">● Despesas</span></div>${months.flat().some(Boolean) ? `<div class="chart">${months.map(([a,b],i)=>`<div class="monthbar" style="--m:${i}"><div class="pair"><div class="income" style="height:${a/max*100}%" title="Receitas: ${money(a)}"></div><div class="expense" style="height:${b/max*100}%" title="Despesas: ${money(b)}"></div></div><small>${['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'][i]}</small></div>`).join('')}</div>` : '<p class="muted">Nenhum lançamento neste ano.</p>'}</div>
+  <div class="panel"><h3>Fluxo financeiro · ${year}</h3><div class="legend"><span class="green">● Receitas</span> <span class="red">● Despesas</span></div>${months.flat().some(Boolean) ? `<div class="chart">${months.map(([a, b], i) => `<div class="monthbar" style="--m:${i}"><div class="pair"><div class="income" style="height:${a / max * 100}%" title="Receitas: ${money(a)}"></div><div class="expense" style="height:${b / max * 100}%" title="Despesas: ${money(b)}"></div></div><small>${['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'][i]}</small></div>`).join('')}</div>` : '<p class="muted">Nenhum lançamento neste ano.</p>'}</div>
 `;
+}
+
+// Com prazo, mostra quanto guardar por mês para chegar lá.
+function goalPace(goal, remaining) {
+  if (!goal.Prazo || remaining <= 0) return '';
+  const today = new Date().toLocaleDateString('sv-SE');
+  if (goal.Prazo < today) return ` · <span class="red">Prazo encerrado em ${dateBR(goal.Prazo)}</span>`;
+  const [y1, m1] = today.split('-').map(Number), [y2, m2] = goal.Prazo.split('-').map(Number);
+  const monthsLeft = Math.max(1, (y2 - y1) * 12 + (m2 - m1));
+  return ` · Guarde ${money(Math.ceil(remaining * 100 / monthsLeft) / 100)}/mês até ${dateBR(goal.Prazo)}`;
 }
 
 function goalProgress(goal) {
   const saved = Number(goal['Valor guardado']), target = Number(goal['Valor alvo']);
   const pct = target > 0 ? Math.floor(saved / target * 100) : 0;
-  const remaining = target <= 0 ? 'Defina um valor alvo' : saved >= target ? 'Meta atingida' : 'Faltam ' + money(target-saved);
+  const missing = (cents(target) - cents(saved)) / 100;
+  const remaining = target <= 0 ? 'Defina um valor alvo' : saved >= target ? 'Meta atingida' : 'Faltam ' + money(missing);
   return `<div class="category"><div>${esc(goal.Objetivo)} <strong>${pct}%</strong></div>
-    <div class="track"><div class="fill" style="width:${Math.min(100,pct)}%"></div></div>
-    <small class="amount">${money(saved)} de ${money(target)} · ${remaining}</small></div>`;
+    <div class="track"><div class="fill ${pct >= 100 ? 'done' : ''}" style="width:${Math.min(100, pct)}%"></div></div>
+    <small class="amount">${money(saved)} de ${money(target)} · ${remaining}${goalPace(goal, missing)}</small></div>`;
 }
 
 function breakdown(categories,total) {
   if (!total) return '<p class="muted">Nenhuma despesa neste mês.</p>';
-  const colors = ['#b49aff','#60d8bd','#e4dbff','#78b5ff','#ff91aa','#a19bb8'];
+  const colors = ['#a78bfa', '#5fd4ae', '#8ab8ff', '#ff9fb3', '#f2c879', '#7d7891'];
   const groups = Object.entries(categories).sort((a,b)=>b[1]-a[1]);
   if (groups.length>6) groups.push(['Outras categorias',sumReais(groups.splice(5), item => item[1])]);
   let angle = 0;

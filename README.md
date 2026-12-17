@@ -11,9 +11,12 @@ Painel de finanças pessoais: saldo, receitas e despesas do mês, cartões, cont
 > Os valores das imagens são fictícios.
 
 ## O que o sistema faz
-- **Visão geral:** saldo, receitas e despesas do mês, saldo dos últimos 6 meses e gastos por categoria.
-- **Lançamentos:** movimentações, salário, cartões, parcelas e contas fixas recorrentes.
-- **Planejamento:** orçamentos por categoria, metas, dívidas e investimentos, com resumo anual.
+- **Visão geral:** saldo, receitas e despesas do mês (com variação colorida pelo efeito no bolso), saldo dos últimos 6 meses e gastos por categoria.
+- **Saúde financeira:** saldo previsto no fim do mês (descontando o que vence), taxa de poupança, patrimônio líquido e quantos meses a reserva de emergência cobre.
+- **Lançamentos:** movimentações, salário, cartões, parcelas e contas fixas recorrentes. A lista mostra o mês selecionado (contas atrasadas continuam visíveis), ordenada por data e com os totais do filtro.
+- **Vencimentos:** contas em atraso destacadas, com "vence em N dias".
+- **Planejamento:** orçamentos por categoria, metas com prazo opcional (mostra quanto guardar por mês), dívidas e investimentos com rendimento em R$ e %.
+- **Resumo anual:** totais do ano, taxa de poupança por mês e exportação CSV dos lançamentos (abre no Excel, útil para o contador e o IR).
 - **Importação:** traz dados antigos de outro controle.
 - **Privacidade (LGPD):** exportação dos próprios dados e exclusão da conta. Um botão esconde os valores na tela.
 
@@ -33,7 +36,7 @@ Detalhes em [AUDITORIA_SEGURANCA.md](AUDITORIA_SEGURANCA.md).
 - **Back-end:** Python 3.13, FastAPI, SQLAlchemy 2 e PostgreSQL (SQLite para rodar na sua máquina).
 - **Segurança:** argon2-cffi, pyotp, segno (QR Code) e cryptography.
 - **Front-end:** HTML, CSS e JavaScript sem framework ([static](static)).
-- **Testes:** unittest (28 testes de segurança e regras) e Playwright (fluxos no navegador).
+- **Testes:** unittest (29 testes de segurança e regras) e Playwright (fluxos no navegador).
 
 ## Como rodar
 ```bash

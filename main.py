@@ -464,7 +464,7 @@ def get_data(request: Request, response: Response):
 
 
 # Campos que registros antigos podem não ter.
-OPTIONAL_FIELDS = {'Pagamento', 'Status', 'Recorrente'}
+OPTIONAL_FIELDS = {'Pagamento', 'Status', 'Recorrente', 'Prazo'}
 
 
 @app.put('/api/data')
@@ -483,7 +483,7 @@ def put_data(data: dict, request: Request, response: Response):
         },
         'Contas fixas': {'Descrição', 'Vencimento', 'Valor', 'Status', 'Pagamento', 'Recorrente'},
         'Dívidas': {'Credor', 'Vencimento', 'Valor', 'Status', 'Pagamento'},
-        'Metas': {'Objetivo', 'Valor alvo', 'Valor guardado'},
+        'Metas': {'Objetivo', 'Valor alvo', 'Valor guardado', 'Prazo'},
         'Investimentos': {'Ativo', 'Valor aplicado', 'Valor atual'},
         'Orçamentos': {'Categoria', 'Valor limite'},
     }
@@ -510,7 +510,7 @@ def put_data(data: dict, request: Request, response: Response):
                         # Dinheiro tem no máximo 2 casas: recusa frações de centavo.
                         if n != n.quantize(CENT):
                             raise ValueError()
-                    if f in ('Data', 'Vencimento', 'Pagamento'):
+                    if f in ('Data', 'Vencimento', 'Pagamento', 'Prazo'):
                         date.fromisoformat(v)
                     if f == 'Status' and v not in ('Pago', 'Pendente'):
                         raise ValueError()
