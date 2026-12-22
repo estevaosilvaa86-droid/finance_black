@@ -125,14 +125,32 @@ def lock_account(conn, email):
         conn.execute(text('SELECT email FROM accounts WHERE email=:email FOR UPDATE'), {'email': email})
 
 
-def confirm_password(conn, email, password):
-    stored = conn.execute(
-        text('SELECT password FROM accounts WHERE email=:email'), {'email': email}
-    ).scalar_one()
+def confirm_password(email, password):
+    """Confere a senha atual e devolve o hash conferido.
+
+    Roda fora de transação: o Argon2 pode esperar uma vaga por até 2 s, e
+    segurar uma conexão do banco nesse tempo esgotaria o pool sob carga.
+    """
+    with config.engine.connect() as conn:
+        stored = conn.execute(
+            text('SELECT password FROM accounts WHERE email=:email'), {'email': email}
+        ).scalar_one()
     valid, _ = verify_password(password, stored)
     if not valid:
         config.logger.warning('reauthentication_failed')
         raise HTTPException(403, 'Senha incorreta.')
+    return stored
+
+
+def require_same_password(conn, email, confirmed):
+    """Dentro da transação: trava a conta e recusa se a senha mudou depois da
+    conferência (por exemplo, uma redefinição concluída nesse intervalo)."""
+    lock_account(conn, email)
+    current = conn.execute(
+        text('SELECT password FROM accounts WHERE email=:email'), {'email': email}
+    ).scalar_one()
+    if current != confirmed:
+        raise HTTPException(409, 'A senha foi alterada. Tente novamente.')
 
 
 def check_second_factor(conn, email, code):

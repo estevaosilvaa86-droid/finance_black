@@ -434,6 +434,31 @@ class SecurityTests(unittest.TestCase):
             self.assertEqual(conn.execute(text('SELECT email FROM accounts')).scalars().all(), ['other@example.test'])
             self.assertEqual(conn.execute(text('SELECT COUNT(*) FROM audit_log WHERE email=:e'), {'e': EMAIL}).scalar_one(), 0)
 
+    def test_password_changed_during_confirmation_is_refused(self):
+        """A senha é conferida fora da transação; se ela mudar nesse intervalo, nada é alterado."""
+        from cryptography.fernet import Fernet
+        from app.security import verify_password
+        self.enterContext(patch.dict(os.environ, TOTP_ENCRYPTION_KEY=Fernet.generate_key().decode()))
+        self.register()
+        self.login()
+        with self.config.engine.connect() as conn:
+            original = conn.execute(text('SELECT password FROM accounts')).scalar_one()
+
+        def verify_then_reset(password, stored):
+            result = verify_password(password, stored)
+            with self.config.engine.begin() as conn:  # redefinição concluída por outra requisição
+                conn.execute(text("UPDATE accounts SET password='redefinida' WHERE email=:e"), {'e': EMAIL})
+            return result
+
+        for path in ('account/delete', 'mfa/setup', 'mfa/disable'):
+            with self.config.engine.begin() as conn:
+                conn.execute(text('UPDATE accounts SET password=:p'), {'p': original})
+            with patch.object(self.core, 'verify_password', side_effect=verify_then_reset):
+                self.assertEqual(self.post(path, {'password': PASSWORD}).status_code, 409, path)
+        with self.config.engine.connect() as conn:
+            row = conn.execute(text('SELECT totp_pending FROM accounts WHERE email=:e'), {'e': EMAIL}).one()
+        self.assertIsNone(row.totp_pending)
+
     def test_two_factor_authentication(self):
         import pyotp
         from cryptography.fernet import Fernet

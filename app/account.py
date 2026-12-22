@@ -10,7 +10,7 @@ from sqlalchemy import text
 from app import config, mfa
 from app.core import (
     audit, check_second_factor, clear_session_cookie, confirm_password, limit_attempts,
-    lock_account, user, utc_now,
+    require_same_password, user, utc_now,
 )
 
 router = APIRouter()
@@ -46,8 +46,9 @@ def mfa_setup(body: PasswordConfirmation, request: Request):
     if not mfa.available():
         raise mfa.MfaUnavailable
     secret = mfa.new_secret()
+    confirmed = confirm_password(email, body.password)
     with config.engine.begin() as conn:
-        confirm_password(conn, email, body.password)
+        require_same_password(conn, email, confirmed)
         enabled = conn.execute(
             text('SELECT totp_secret IS NOT NULL FROM accounts WHERE email=:email'), {'email': email}
         ).scalar_one()
@@ -86,8 +87,9 @@ def mfa_enable(body: CodeConfirmation, request: Request):
 def mfa_disable(body: PasswordConfirmation, request: Request):
     email = user(request)
     limit_attempts('mfa_account', email, 10)
+    confirmed = confirm_password(email, body.password)
     with config.engine.begin() as conn:
-        confirm_password(conn, email, body.password)
+        require_same_password(conn, email, confirmed)
         if check_second_factor(conn, email, body.code) is None:
             raise HTTPException(409, 'A verificação em duas etapas não está ativa.')
         conn.execute(text(
@@ -127,9 +129,9 @@ def export_data(request: Request):
 def delete_account(body: PasswordConfirmation, request: Request, response: Response):
     email = user(request)
     limit_attempts('delete_account', email, 5)
+    confirmed = confirm_password(email, body.password)
     with config.engine.begin() as conn:
-        lock_account(conn, email)
-        confirm_password(conn, email, body.password)
+        require_same_password(conn, email, confirmed)
         check_second_factor(conn, email, body.code)
         for table in ('audit_log', 'password_resets', 'sessions'):
             conn.execute(text(f'DELETE FROM {table} WHERE email=:email'), {'email': email})
