@@ -18,13 +18,13 @@ export const whenSaved = () => queue;
 export async function fetchData() {
   const r = await fetch('/api/data');
   if (!r.ok) throw Object.assign(Error('Não foi possível carregar os dados.'), {status: r.status});
-  const json = await r.text();
-  return {json, data: JSON.parse(json), version: r.headers.get('ETag')};
+  return {data: await r.json(), version: r.headers.get('ETag')};
 }
 
-export function accept({json, data, version}) {
+export function accept({data, version}) {
   state.db = data;
-  state.saved = {json, version};
+  // Texto gerado aqui, não o do servidor: 10.0 viraria 10 e pareceria alteração.
+  state.saved = {json: JSON.stringify(data), version};
 }
 
 async function failure(r) {
@@ -57,8 +57,15 @@ export function save() {
       headers: {'Content-Type': 'application/json', 'If-Match': state.saved.version},
       body: snapshot
     });
-    if (!r.ok) throw await failure(r);
-    state.saved = {json: snapshot, version: r.headers.get('ETag')};
+    let version = r.headers.get('ETag');
+    if (r.status === 412) {
+      // A resposta de um envio anterior pode ter se perdido: se o servidor já tem
+      // exatamente este conteúdo, não há conflito e reaplicar duplicaria registros.
+      const current = await fetchData();
+      if (JSON.stringify(current.data) !== snapshot) throw await failure(r);
+      version = current.version;
+    } else if (!r.ok) throw await failure(r);
+    state.saved = {json: snapshot, version};
     if (pending === 1) showSaveStatus('Alterações salvas.');
   }).catch(error => {
     if (error instanceof TypeError) error.message = 'Sem conexão com o servidor. Suas alterações continuam nesta aba.';

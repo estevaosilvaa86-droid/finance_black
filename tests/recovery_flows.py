@@ -68,4 +68,26 @@ def check_recovery(tab, origin):
     tab.locator('#modal').get_by_role('button', name='Entrar e reenviar').click()
     expect(tab.locator('#save-status')).to_have_text('Alterações salvas.')
     assert 'Depois de expirar' in descriptions()
+
+    # O servidor grava, mas a resposta se perde: reenviar não duplica o lançamento.
+    def lose_response(route):
+        if route.request.method != 'PUT':
+            return route.continue_()
+        route.fetch()
+        route.abort()
+    tab.route('**/api/data', lose_response)
+    add('Resposta perdida')
+    expect(tab.locator('#save-status')).to_contain_text('Sem conexão')
+    tab.unroute('**/api/data')
+    tab.get_by_role('button', name='Tentar salvar novamente').click()
+    expect(tab.locator('#save-status')).to_have_text('Alterações salvas.')
+    assert descriptions().count('Resposta perdida') == 1
+
+    # Um 10.0 gravado vira 10 no navegador; isso não conta como alteração pendente.
+    current = api('GET')
+    current['Movimentações'][0]['Valor'] = 10.0
+    api('PUT', current)
+    tab.reload()
+    expect(tab.locator('#app')).to_be_visible()
+    assert not tab.evaluate("async () => (await import('/js/api.js')).hasUnsaved()")
     print('Recovery checks passed: rebase, conflict 412 and expired session 401 without losing typed data.')
