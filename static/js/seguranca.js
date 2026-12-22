@@ -31,7 +31,7 @@ function setRegistration(creating) {
   const form = $('loginform');
   const password = $('auth-password');
   const title = creating ? 'Criar conta' : 'Entrar';
-  document.title = 'Finance Dev Core - ' + title;
+  document.title = 'Finance DevCore - ' + title;
   $('auth-title').textContent = title;
   $('auth-help').textContent = creating
     ? 'Use um novo e-mail e uma senha de 15 a 128 caracteres. A conta começa sem lançamentos.'
@@ -60,7 +60,7 @@ export function showRecovery(token = '') {
   $('recover-address').hidden = recoveryForm.elements.address.disabled = resetting;
   $('new-secret').hidden = $('new-secret').disabled = !resetting;
   $('auth-title').textContent = resetting ? 'Crie uma nova senha' : 'Recuperar acesso';
-  document.title = 'Finance Dev Core - ' + $('auth-title').textContent;
+  document.title = 'Finance DevCore - ' + $('auth-title').textContent;
   $('auth-help').textContent = resetting
     ? 'Use de 15 a 128 caracteres. Ao salvar, todas as sessões da conta serão encerradas.'
     : 'Informe o e-mail da sua conta para receber um link válido por 15 minutos.';
@@ -206,7 +206,7 @@ export function leaveApp(text) {
   document.body.classList.remove('private');
   $('content').replaceChildren();
   $('app').hidden = true;
-  document.title = 'Finance Dev Core - Entrar';
+  document.title = 'Finance DevCore - Entrar';
   $('login').hidden = false;
   $('loginform').reset();
   showMfaField(false);
@@ -303,7 +303,7 @@ async function exportData() {
   try {
     const r = await fetch('/api/export');
     if (!r.ok) throw Error(r.status === 401 ? 'Sua sessão expirou. Entre novamente.' : 'Não foi possível exportar os dados.');
-    download(await r.blob(), 'finance-dev-core-meus-dados.json');
+    download(await r.blob(), 'finance-devcore-meus-dados.json');
     $('modal-message').textContent = 'Arquivo gerado. Guarde-o em local seguro: ele contém seus dados financeiros.';
   } catch (error) {
     securityFail(error);

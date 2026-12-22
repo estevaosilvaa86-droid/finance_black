@@ -113,7 +113,7 @@ function exportYear() {
   const amount = x => ((x.Tipo === 'Receita' ? 1 : -1) * cents(x.Valor) / 100).toFixed(2).replace('.', ',');
   const lines = [['Data', 'Descrição', 'Categoria', 'Tipo', 'Valor', 'Origem'].map(csvCell).join(';'),
     ...entries.map(x => [dateBR(x.Data), x.Descrição, x.Categoria, x.Tipo, amount(x), x._module].map(csvCell).join(';'))];
-  download(new Blob(['\ufeff' + lines.join('\r\n')], {type: 'text/csv;charset=utf-8'}), `finance-dev-core-${year}.csv`);
+  download(new Blob(['\ufeff' + lines.join('\r\n')], {type: 'text/csv;charset=utf-8'}), `finance-devcore-${year}.csv`);
   toast(`${entries.length} ${plural(entries.length, 'lançamento exportado', 'lançamentos exportados')}.`, 'success');
 }
 
@@ -507,7 +507,7 @@ function submitEntry(form) {
 
 export function render() {
   const page = state.page;
-  document.title = 'Finance Dev Core - ' + page;
+  document.title = 'Finance DevCore - ' + page;
   $('new-entry').hidden = page !== 'Visão geral';
   $('title').textContent = page;
   $('crumb').textContent = Object.keys(sections).find(section => sections[section].includes(page)) || 'Painel';

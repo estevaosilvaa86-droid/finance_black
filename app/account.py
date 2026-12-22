@@ -121,7 +121,7 @@ def export_data(request: Request):
         'exportado_em': utc_now().isoformat(),
     }
     return JSONResponse(payload, headers={
-        'Content-Disposition': 'attachment; filename="finance-dev-core-meus-dados.json"',
+        'Content-Disposition': 'attachment; filename="finance-devcore-meus-dados.json"',
     })
 
 

@@ -17,7 +17,7 @@ from app.database import initialize_database, make_engine, pending_migrations
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Aplica a migração de estrutura do Finance Dev Core.')
+    parser = argparse.ArgumentParser(description='Aplica a migração de estrutura do Finance DevCore.')
     parser.add_argument('--apply', action='store_true', help='Aplica os comandos pendentes.')
     args = parser.parse_args()
     load_dotenv()

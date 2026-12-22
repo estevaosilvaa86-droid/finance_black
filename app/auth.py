@@ -82,9 +82,9 @@ def send_reset_email(email, token):
     message = {
         'from': os.environ['RESET_EMAIL_FROM'].strip(),
         'to': [email],
-        'subject': 'Redefina sua senha do Finance Dev Core',
+        'subject': 'Redefina sua senha do Finance DevCore',
         'text': (
-            'Recebemos um pedido para redefinir sua senha do Finance Dev Core.\n\n'
+            'Recebemos um pedido para redefinir sua senha do Finance DevCore.\n\n'
             f'Abra este link em até 15 minutos para escolher uma nova senha:\n'
             f'{config.configured_origin}/#reset={token}\n\n'
             'O link é de uso único. Não o compartilhe. Se você não fez este pedido, ignore a mensagem.'

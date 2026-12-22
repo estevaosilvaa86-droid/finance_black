@@ -100,7 +100,7 @@ export async function importStatement(file) {
 }
 
 // Chave gravada no navegador pela versão anterior do produto, antes da marca
-// Finance Dev Core. Não aparece na interface: existe só para que quem ainda tem
+// Finance DevCore. Não aparece na interface: existe só para que quem ainda tem
 // dados locais antigos consiga importá-los. Renomear quebraria essa importação.
 const LEGACY_STORAGE_KEY = 'finance-black-v1';
 

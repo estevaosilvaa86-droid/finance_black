@@ -57,7 +57,7 @@ def check_security_and_privacy(tab, login):
 
 def test_certificate(directory):
     private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'Finance Dev Core localhost test')])
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'Finance DevCore localhost test')])
     now = datetime.now(timezone.utc)
     cert = (
         x509.CertificateBuilder()

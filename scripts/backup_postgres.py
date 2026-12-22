@@ -144,7 +144,7 @@ def restore(dsn, key, source, protected=()):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Backup criptografado e restauração de teste do Finance Dev Core.')
+    parser = argparse.ArgumentParser(description='Backup criptografado e restauração de teste do Finance DevCore.')
     parser.add_argument('operation', choices=['backup', 'restore'])
     parser.add_argument('archive', type=Path)
     args = parser.parse_args()

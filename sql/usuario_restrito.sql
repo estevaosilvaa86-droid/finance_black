@@ -1,4 +1,4 @@
--- Usuário de privilégio mínimo para a aplicação Finance Dev Core.
+-- Usuário de privilégio mínimo para a aplicação Finance DevCore.
 --
 -- Rode este arquivo UMA vez, conectado como o dono do banco (neondb_owner),
 -- DEPOIS que a aplicação já tiver criado as tabelas (ou depois de rodar
