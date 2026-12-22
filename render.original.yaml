@@ -1,8 +1,9 @@
-# PRODUÇÃO (branch main).
+# PRODUÇÃO (branch main). O nome precisa ser igual ao do serviço no painel:
+# com outro nome, o Render cria uma cópia sem banco em vez de atualizar a produção.
 # Antes de renomear, confira se um Blueprint do Render aponta para este arquivo.
 services:
 - type: web
-  name: finance-black-app
+  name: finance-devcore-app
   runtime: python
   branch: main
   plan: free
@@ -20,7 +21,7 @@ services:
     value: 'true'
   - key: APP_ORIGIN
     fromService:
-      name: finance-black-app
+      name: finance-devcore-app
       type: web
       envVarKey: RENDER_EXTERNAL_URL
   - key: DATABASE_URL
