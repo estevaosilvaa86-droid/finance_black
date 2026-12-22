@@ -62,6 +62,7 @@ def check_finances(tab, origin):
     expect(tab.locator('.recent tbody tr')).to_have_count(2)
     tab.locator('#privacy').click()
     expect(tab.locator('.overview strong').first).to_have_css('filter', 'blur(7px)')
+    expect(tab.locator('.stat span').first).to_have_css('filter', 'blur(7px)')
     tab.locator('#privacy').click()
     page('Resumo anual')
     expect(tab.locator('tbody tr')).to_have_count(12)
@@ -83,8 +84,17 @@ def check_finances(tab, origin):
 
 
 def check_interface(tab):
-    """Diálogo de confirmação e foco do modal."""
+    """Mês limpo, diálogo de confirmação e foco do modal."""
     tab.set_viewport_size({'width': 1366, 'height': 900})
+    month = tab.locator('#month').input_value()
+    tab.locator('[data-page="Visão geral"]').click()
+    tab.locator('#month').fill('')
+    tab.locator('#month').dispatch_event('change')
+    expect(tab.locator('#month')).not_to_have_value('')
+    assert 'Invalid' not in tab.locator('#content').inner_text()
+    tab.locator('#month').fill(month)
+    tab.locator('#month').dispatch_event('change')
+
     tab.locator('[data-page="Movimentações"]').click()
     before = tab.locator('[data-record]').count()
     tab.locator('[data-delete="0"]').click()

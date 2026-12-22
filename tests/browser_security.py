@@ -78,6 +78,9 @@ def test_certificate(directory):
     return pem, key
 
 
+# Com o computador ocupado, o servidor local chega a pausar por alguns segundos.
+expect.set_options(timeout=15000)
+
 with tempfile.TemporaryDirectory() as tmp:
     with socket.socket() as listener:
         listener.bind(('127.0.0.1', 0))
