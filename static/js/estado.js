@@ -123,7 +123,9 @@ export function splitInstallments(record, count) {
 // Reaplica o que esta sessão mudou (de `base` para `mine`) sobre a versão que
 // outra sessão salvou (`theirs`). Registros são comparados pelo conteúdo:
 // os excluídos aqui saem de lá, os incluídos aqui entram lá, e uma edição
-// conta como as duas coisas. Nada que só a outra sessão mudou é perdido.
+// conta como as duas coisas. Nada que só a outra sessão mudou é perdido. Se as
+// duas mexeram no mesmo registro, o que ficou igual nas duas entra uma vez só;
+// o que ficou diferente aparece nas duas versões, para a pessoa escolher.
 export function rebase(base, mine, theirs) {
   const key = record => JSON.stringify(record, Object.keys(record).sort());
   const count = list => {
@@ -135,15 +137,19 @@ export function rebase(base, mine, theirs) {
   for (const section of new Set([...Object.keys(base), ...Object.keys(mine)])) {
     const before = count(base[section]), after = count(mine[section]);
     let list = Array.isArray(result[section]) ? result[section] : [];
+    const present = count(list);
+    let bothChanged = false;
     for (const [k, n] of before) {
       let removals = n - (after.get(k) || 0);
       list = list.filter(record => !(removals > 0 && key(record) === k && removals--));
+      if (removals > 0) bothChanged = true;
     }
     for (const record of Array.isArray(mine[section]) ? mine[section] : []) {
       const k = key(record);
       if ((after.get(k) || 0) > (before.get(k) || 0)) {
-        list.push(record);
         after.set(k, after.get(k) - 1);
+        if (bothChanged && (present.get(k) || 0) > (before.get(k) || 0)) present.set(k, present.get(k) - 1);
+        else list.push(record);
       }
     }
     if (list.length || section in result) result[section] = list;

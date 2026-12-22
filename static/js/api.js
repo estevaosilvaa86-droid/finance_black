@@ -86,7 +86,7 @@ export function save() {
 // Conflito: oferece reaplicar as alterações desta aba sobre a versão nova,
 // baixá-las num arquivo ou descartá-las. Nada é sobrescrito sem escolha.
 export function openConflict() {
-  modalCard('CONFLITO', 'Alterações em outra sessão', `<p class="muted">Enquanto você editava, esta conta foi salva em outro lugar (outra aba, outro aparelho). Suas alterações não foram perdidas: você pode reaplicá-las sobre a versão atual.</p>
+  modalCard('CONFLITO', 'Alterações em outra sessão', `<p class="muted">Enquanto você editava, esta conta foi salva em outro lugar (outra aba, outro aparelho). Suas alterações não foram perdidas: você pode reaplicá-las sobre a versão atual. Se o mesmo registro foi editado de formas diferentes, as duas versões ficam na lista.</p>
     <div class="security-actions">
       <button type="button" class="auth-primary" data-conflict="rebase">Reaplicar minhas alterações</button>
       <button type="button" data-conflict="download">Baixar minhas alterações (JSON)</button>

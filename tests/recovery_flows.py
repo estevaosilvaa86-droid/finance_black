@@ -13,6 +13,9 @@ REBASE_CASES = """async () => {
     rebase({M: [a, a]}, {M: [a]}, {M: [a, a, d]}),       // remove só uma das cópias
     rebase({}, {Metas: [c]}, {}),                        // seção nova
     rebase({M: [a]}, {M: [{Valor: '1', Descrição: 'A'}]}, {M: [a]}),  // mesma ordem ou não, nada muda
+    rebase({M: [a]}, {M: [c, d]}, {M: [c, d]}),          // a mesma edição nas duas sessões entra uma vez
+    rebase({M: [a]}, {M: [c]}, {M: [d]}),                // edições diferentes: ficam as duas
+    rebase({M: [a]}, {M: [a, c]}, {M: [a, c]}),          // inclusões iguais e independentes: ficam as duas
   ];
 }"""
 
@@ -22,6 +25,7 @@ def check_recovery(tab, origin):
     a, b, c, d = ({'Descrição': x, 'Valor': v} for x, v in zip('ABCD', '1234'))
     assert tab.evaluate(REBASE_CASES) == [
         {'M': [a, d, c]}, {'M': [a, d]}, {'Metas': [c]}, {'M': [a]},
+        {'M': [c, d]}, {'M': [d, c]}, {'M': [a, c, c]},
     ]
 
     def api(method, data=None):
