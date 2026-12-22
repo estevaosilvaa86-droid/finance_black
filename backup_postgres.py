@@ -12,7 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError, SQLAlchemyError
 
-from database import make_engine
+from app.database import make_engine
 
 MAX_ARCHIVE = 64 * 1024 * 1024
 MAX_ENCRYPTED = (MAX_ARCHIVE + 128) * 4 // 3 + 16

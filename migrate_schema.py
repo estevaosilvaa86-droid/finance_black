@@ -13,7 +13,7 @@ import os
 from dotenv import load_dotenv
 from sqlalchemy.exc import SQLAlchemyError
 
-from database import initialize_database, make_engine, pending_migrations
+from app.database import initialize_database, make_engine, pending_migrations
 
 
 def main():

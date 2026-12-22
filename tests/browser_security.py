@@ -91,11 +91,12 @@ with tempfile.TemporaryDirectory() as tmp:
     # Replace only the transport, so the browser exercises the real recovery endpoints.
     server_code = """
 import os, sys, uvicorn, main
+from app import auth, config
 from pathlib import Path
 def capture(email, token):
     assert email == 'test@example.test'
-    Path(os.environ['TEST_INBOX']).write_text(main.configured_origin + '/#reset=' + token)
-main.send_reset_email = capture
+    Path(os.environ['TEST_INBOX']).write_text(config.configured_origin + '/#reset=' + token)
+auth.send_reset_email = capture
 uvicorn.run(main.app, port=int(sys.argv[1]), log_level='error', ssl_certfile=sys.argv[2], ssl_keyfile=sys.argv[3])
 """
     server = subprocess.Popen([sys.executable, '-c', server_code, str(port), str(cert), str(key)], env=env)

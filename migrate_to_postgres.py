@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from database import initialize_database, make_engine
+from app.database import initialize_database, make_engine
 
 
 def copy_accounts(source_path, destination):
