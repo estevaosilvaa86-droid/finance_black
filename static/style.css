@@ -651,7 +651,7 @@ tfoot :is(th, td) { padding: 14px 18px 14px 0; border-top: 1px solid var(--line-
   tfoot :is(th, td) { display: flex; justify-content: space-between; gap: 10px; border: 0; padding: 4px 0 }
   tfoot td::before { content: attr(data-label); font-size: 12px; color: var(--muted); font-weight: 500 }
 }
-.private :is(.stat strong, .record-totals, .alert b, tfoot) { filter: blur(7px); user-select: none }
+.private :is(.stat strong, .stat span, .record-totals, .alert b, tfoot) { filter: blur(7px); user-select: none }
 .dashgrid > .panel > button[data-go] { align-self: flex-start }
 .annual .zero { color: var(--subtle) }
 @media (max-width: 1050px) { .dashgrid.even { grid-template-columns: 100% } }
