@@ -93,16 +93,18 @@ with tempfile.TemporaryDirectory() as tmp:
     env.update(TOTP_ENCRYPTION_KEY=Fernet.generate_key().decode())
     # Troca só o envio do e-mail: o navegador usa as rotas reais de recuperação.
     server_code = """
-import os, sys, uvicorn, main
+import os, sys, threading, uvicorn, main
 from app import auth, config
 from pathlib import Path
 def capture(email, token):
     assert email == 'test@example.test'
     Path(os.environ['TEST_INBOX']).write_text(config.configured_origin + '/#reset=' + token)
 auth.send_reset_email = capture
+threading.Thread(target=lambda: (sys.stdin.read(), os._exit(0)), daemon=True).start()
 uvicorn.run(main.app, port=int(sys.argv[1]), log_level='error', ssl_certfile=sys.argv[2], ssl_keyfile=sys.argv[3])
 """
-    server = subprocess.Popen([sys.executable, '-c', server_code, str(port), str(cert), str(key)], env=env)
+    server = subprocess.Popen([sys.executable, '-c', server_code, str(port), str(cert), str(key)],
+                              env=env, stdin=subprocess.PIPE)
     try:
         for _ in range(50):
             try:
@@ -188,5 +190,7 @@ uvicorn.run(main.app, port=int(sys.argv[1]), log_level='error', ssl_certfile=sys
             browser.close()
         print('Navegador: cadastro, login, inclusão, busca, filtro, edição, saída, novo login, texto literal, celular, TLS e HSTS passaram.')
     finally:
-        server.terminate()
+        # Num venv do Windows, terminate() encerra só o iniciador e o test.db segue em uso.
+        # Fechar a entrada faz o próprio servidor sair, e wait() espera por ele.
+        server.stdin.close()
         server.wait(timeout=10)
