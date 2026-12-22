@@ -19,6 +19,7 @@ O que cada arquivo faz, suas principais funções e com quem ele se comunica. Pa
 | [.env.example](../.env.example) | Modelo das variáveis de ambiente. Copie para `.env`, que nunca vai para o Git. |
 | [requirements.txt](../requirements.txt) | Dependências para rodar. `requirements-ops.txt` é usado nos scripts e `requirements-test.txt` acrescenta as dos testes. |
 | [render.original.yaml](../render.original.yaml) | Configuração da **produção** no Render. |
+| [CLAUDE.md](../CLAUDE.md) | Comandos, convenções e cuidados para quem usa o Claude Code no projeto. |
 
 ## Back-end: `app/`
 
