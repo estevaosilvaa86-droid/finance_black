@@ -5,7 +5,7 @@ import {state} from './estado.js';
 import {authMessage, bindInterface} from './interface.js';
 import {bindSecurity, loadPublicConfig, showRecovery} from './seguranca.js';
 import {bindScreens, render} from './telas.js';
-import {$} from './util.js';
+import {$, today} from './util.js';
 
 // Carrega os dados e o e-mail da conta; sem sessão válida, fica no login.
 async function enterApp() {
@@ -24,8 +24,7 @@ async function enterApp() {
   }
 }
 
-const now = new Date();
-$('month').value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+$('month').value = today().slice(0, 7);
 bindInterface();
 bindApi();
 bindScreens();

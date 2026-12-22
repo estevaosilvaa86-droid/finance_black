@@ -634,7 +634,10 @@ export function bindScreens() {
     }
     if (e.target.dataset.status !== undefined) setStatus(state.page, Number(e.target.dataset.status), e.target.value);
   });
-  $('month').addEventListener('change', render);
+  $('month').addEventListener('change', () => {
+    $('month').value ||= today().slice(0, 7); // o botão "Limpar" do calendário deixa o campo vazio
+    render();
+  });
   $('modal').addEventListener('click', e => {
     if (e.target === $('modal') || e.target.closest('[data-modal-close]')) {
       closeModal();
