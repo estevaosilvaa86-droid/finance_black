@@ -129,7 +129,7 @@ def verify_deploy(url):
                     COOKIE_SECURE='true', REGISTRATION_ENABLED='true'):
         import main
         from app import config, core
-        assert config.engine.url.database == 'postgres' and main.engine.url.host == '127.0.0.1'
+        assert config.engine.url.database == 'postgres' and config.engine.url.host == '127.0.0.1'
         try:
             with TestClient(main.app, base_url=origin, headers=headers) as client:
                 assert client.get('/api/health').status_code == 200
