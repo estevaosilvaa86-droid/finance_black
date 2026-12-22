@@ -362,6 +362,9 @@ class SecurityTests(unittest.TestCase):
         goal = lambda value: {'Metas': [{'Objetivo': 'Reserva', 'Valor alvo': value, 'Valor guardado': '0'}]}
         for value in ('10.123', 10.001, '1e-3'):
             self.assertEqual(self.save_dashboard(goal(value)).status_code, 422, value)
+        detail = self.save_dashboard(goal('10.123')).json()['detail']
+        self.assertEqual(detail, 'Metas, registro 1, campo Valor alvo: use no máximo 2 casas decimais.')
+        self.assertNotIn('10.123', detail)
         for value in ('10.50', '10', 7, '1e3', 10.5):
             self.assertEqual(self.save_dashboard(goal(value)).status_code, 200, value)
 
