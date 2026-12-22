@@ -10,6 +10,7 @@ from urllib.error import URLError
 from urllib.request import urlopen
 from playwright.sync_api import sync_playwright, expect
 from financial_flows import check_finances
+from recovery_flows import check_recovery
 
 
 def check_security_and_privacy(tab, login):
@@ -179,6 +180,7 @@ uvicorn.run(main.app, port=int(sys.argv[1]), log_level='error', ssl_certfile=sys
             assert tab.evaluate('document.documentElement.scrollWidth === innerWidth')
             expect(tab.get_by_role('button', name='Sair da conta')).to_be_visible()
             check_finances(tab, origin)
+            check_recovery(tab, origin)
             check_security_and_privacy(tab, login)
             assert not errors, errors
             browser.close()
