@@ -1,3 +1,5 @@
+# PRODUÇÃO (branch main). A demonstração está em render.yaml.
+# Antes de renomear, confira se um Blueprint do Render aponta para este arquivo.
 services:
 - type: web
   name: finance-black-app
@@ -11,8 +13,9 @@ services:
   envVars:
   - key: APP_ENV
     value: production
+  # Cadastro público fechado: contas novas são criadas com create_account.py.
   - key: REGISTRATION_ENABLED
-    value: 'true'
+    value: 'false'
   - key: COOKIE_SECURE
     value: 'true'
   - key: APP_ORIGIN

@@ -1,3 +1,6 @@
+# DEMONSTRAÇÃO (branch demo-stable). Hoje suspensa; não é a produção.
+# Não renomeie: o Render procura um arquivo chamado render.yaml.
+# A produção está em render.original.yaml.
 services:
   - type: web
     name: finance-black-demo
