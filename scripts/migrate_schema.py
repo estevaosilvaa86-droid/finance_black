@@ -2,10 +2,10 @@
 
 Uso, com a URL do DONO do banco (não a do usuário restrito da aplicação):
 
-    MIGRATION_DATABASE_URL=postgresql://... python migrate_schema.py           # mostra o que falta
-    MIGRATION_DATABASE_URL=postgresql://... python migrate_schema.py --apply   # aplica
+    MIGRATION_DATABASE_URL=postgresql://... python -m scripts.migrate_schema           # mostra o que falta
+    MIGRATION_DATABASE_URL=postgresql://... python -m scripts.migrate_schema --apply   # aplica
 
-Faça o backup antes (backup_postgres.py). A URL nunca é exibida.
+Faça o backup antes (scripts/backup_postgres.py). A URL nunca é exibida.
 """
 import argparse
 import os

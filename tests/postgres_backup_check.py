@@ -11,7 +11,7 @@ import psycopg
 from cryptography.fernet import Fernet
 from sqlalchemy import text
 
-from backup_postgres import backup, binary, restore
+from scripts.backup_postgres import backup, binary, restore
 from app.database import initialize_database, make_engine
 
 

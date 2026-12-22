@@ -2,7 +2,7 @@
 --
 -- Rode este arquivo UMA vez, conectado como o dono do banco (neondb_owner),
 -- DEPOIS que a aplicação já tiver criado as tabelas (ou depois de rodar
--- `python migrate_schema.py`).
+-- `python -m scripts.migrate_schema`).
 --
 -- Antes de rodar, troque TROQUE_PELA_SENHA_GERADA por uma senha gerada com:
 --   python -c "import secrets; print(secrets.token_urlsafe(32))"
