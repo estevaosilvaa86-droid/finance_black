@@ -110,4 +110,4 @@ def check_recovery(tab, origin):
     tab.once('dialog', lambda dialog: dialog.accept())  # aviso de alteração não salva
     tab.reload()
     expect(tab.locator('#app')).to_be_visible()
-    print('Recovery checks passed: rebase, conflict 412 and expired session 401 without losing typed data.')
+    print('Recuperação: conflito 412, sessão expirada 401, resposta perdida e limite de 2 MB passaram.')

@@ -1,3 +1,4 @@
+"""Conexão com o banco e criação do que falta na estrutura (só acrescenta)."""
 from pathlib import Path
 
 from sqlalchemy import create_engine, inspect, text

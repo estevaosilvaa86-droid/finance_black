@@ -1,4 +1,4 @@
-"""End-to-end checks for the disposable account from browser_security.py."""
+"""Fluxos financeiros no navegador, com a conta descartável de browser_security.py."""
 from playwright.sync_api import expect
 
 
@@ -78,8 +78,8 @@ def check_finances(tab, origin):
             assert tab.evaluate('document.documentElement.scrollWidth <= innerWidth'), (name, width)
     check_interface(tab, origin, stored)
     check_finance_features(tab)
-    print('Financial checks passed: seven modules, totals, status, privacy, reload, 45 layouts, '
-          'confirmation dialog, modal focus and import guard.')
+    print('Finanças: sete seções, totais, status, privacidade, recarga, 45 layouts, '
+          'confirmação, foco do modal e proteção da importação passaram.')
 
 
 def check_interface(tab, origin, stored):
@@ -170,4 +170,4 @@ def check_finance_features(tab):
     expect(tab.locator('#confirm')).to_contain_text('1 lançamento novo')
     tab.locator('#confirm-ok').click()
     expect(tab.locator('tbody')).to_contain_text('Transporte')
-    print('Finance features passed: categories, recurring bills, installments, budgets, CSV and OFX import.')
+    print('Regras financeiras: categorias, contas recorrentes, parcelas, orçamentos, CSV e OFX passaram.')

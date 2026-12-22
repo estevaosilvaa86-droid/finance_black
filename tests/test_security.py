@@ -1,3 +1,4 @@
+"""Rotas da API, sessões, limites, 2FA, LGPD e proteções, com um SQLite descartável."""
 import asyncio
 import hashlib
 import importlib

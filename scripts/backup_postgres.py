@@ -1,3 +1,5 @@
+"""Backup cifrado do PostgreSQL e restauração num banco vazio:
+`python -m scripts.backup_postgres backup|restore ARQUIVO.backup`."""
 import argparse
 import os
 import shutil

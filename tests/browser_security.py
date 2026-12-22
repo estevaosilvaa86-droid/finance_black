@@ -1,3 +1,5 @@
+"""Teste de ponta a ponta: sobe o servidor com HTTPS e um banco descartável e usa
+o Microsoft Edge (ou o navegador de TEST_BROWSER) como uma pessoa usaria."""
 import ipaddress
 import os, socket, ssl, subprocess, sys, tempfile, time
 from datetime import datetime, timedelta, timezone
@@ -89,7 +91,7 @@ with tempfile.TemporaryDirectory() as tmp:
     env.update(RESEND_API_KEY='fake', RESET_EMAIL_FROM='test@example.test', TEST_INBOX=str(inbox))
     from cryptography.fernet import Fernet
     env.update(TOTP_ENCRYPTION_KEY=Fernet.generate_key().decode())
-    # Replace only the transport, so the browser exercises the real recovery endpoints.
+    # Troca só o envio do e-mail: o navegador usa as rotas reais de recuperação.
     server_code = """
 import os, sys, uvicorn, main
 from app import auth, config
@@ -111,7 +113,7 @@ uvicorn.run(main.app, port=int(sys.argv[1]), log_level='error', ssl_certfile=sys
             except URLError:
                 time.sleep(.15)
         else:
-            raise RuntimeError('API startup failed')
+            raise RuntimeError('O servidor de teste não iniciou')
         with sync_playwright() as p:
             browser = p.chromium.launch(channel=os.getenv('TEST_BROWSER', 'msedge'))
             tab = browser.new_page(ignore_https_errors=True, viewport={'width':1366,'height':880})
@@ -184,7 +186,7 @@ uvicorn.run(main.app, port=int(sys.argv[1]), log_level='error', ssl_certfile=sys
             check_security_and_privacy(tab, login)
             assert not errors, errors
             browser.close()
-        print('Browser checks passed: register, log in, add, search, filter, edit, sign out, log in again, literal markup, mobile width, TLS and HSTS.')
+        print('Navegador: cadastro, login, inclusão, busca, filtro, edição, saída, novo login, texto literal, celular, TLS e HSTS passaram.')
     finally:
         server.terminate()
         server.wait(timeout=10)

@@ -1,4 +1,5 @@
-"""Run the backup/restore checks against two databases in a disposable cluster."""
+"""Backup e restauração reais entre dois bancos de um PostgreSQL descartável, e a
+inicialização em modo de produção com uma conta já existente."""
 import os
 import secrets
 import socket
@@ -109,7 +110,7 @@ def verify_backup(base, folder):
 
 
 def verify_deploy(url):
-    """Exercise production startup against a disposable database with an existing account."""
+    """Inicia o app como em produção, num banco descartável com uma conta existente."""
     from unittest.mock import patch
     from fastapi.testclient import TestClient
     from app.security import hash_password
@@ -148,7 +149,7 @@ def verify_deploy(url):
                 assert client.get('/api/data').json() == payload
         finally:
             config.engine.dispose()
-    print('Production startup, existing account, public signup and isolation passed.')
+    print('Produção: inicialização, conta existente, cadastro e isolamento passaram.')
 
 
 if __name__ == '__main__':

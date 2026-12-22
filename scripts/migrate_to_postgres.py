@@ -1,3 +1,5 @@
+"""Copia contas de um SQLite antigo para o PostgreSQL, sem sobrescrever:
+`python -m scripts.migrate_to_postgres ARQUIVO.db`."""
 import argparse
 import os
 import sqlite3

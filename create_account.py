@@ -1,3 +1,5 @@
+"""Cria uma conta pelo terminal: `python create_account.py EMAIL`. Funciona mesmo
+com o cadastro público fechado; a senha é pedida sem aparecer na tela."""
 import argparse
 from getpass import getpass
 
