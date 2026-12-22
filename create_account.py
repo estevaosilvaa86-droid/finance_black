@@ -1,3 +1,5 @@
+"""Cria uma conta pelo terminal: `python create_account.py EMAIL`. Funciona mesmo
+com o cadastro público fechado; a senha é pedida sem aparecer na tela."""
 import argparse
 from getpass import getpass
 
@@ -15,7 +17,7 @@ def main():
     if password != getpass('Confirme a senha: '):
         parser.error('As senhas precisam ser iguais.')
 
-    from main import Credentials, create_account
+    from app.auth import Credentials, create_account
 
     try:
         create_account(Credentials(email=args.email, password=password), private=True)

@@ -1,8 +1,8 @@
--- Usuário de privilégio mínimo para a aplicação Finance Dev Core.
+-- Usuário de privilégio mínimo para a aplicação Finance DevCore.
 --
--- Rode este arquivo UMA vez, conectado como o dono do banco (neondb_owner),
+-- Rode este arquivo UMA vez, conectado como o dono do banco,
 -- DEPOIS que a aplicação já tiver criado as tabelas (ou depois de rodar
--- `python migrate_schema.py`).
+-- `python -m scripts.migrate_schema`).
 --
 -- Antes de rodar, troque TROQUE_PELA_SENHA_GERADA por uma senha gerada com:
 --   python -c "import secrets; print(secrets.token_urlsafe(32))"
@@ -16,7 +16,8 @@
 CREATE ROLE finance_app LOGIN PASSWORD 'TROQUE_PELA_SENHA_GERADA'
   NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
 
-GRANT CONNECT ON DATABASE neondb TO finance_app;
+-- Troque nome_do_banco pelo nome do seu banco.
+GRANT CONNECT ON DATABASE nome_do_banco TO finance_app;
 GRANT USAGE ON SCHEMA public TO finance_app;
 REVOKE CREATE ON SCHEMA public FROM finance_app;
 

@@ -2,10 +2,10 @@
 
 Uso, com a URL do DONO do banco (não a do usuário restrito da aplicação):
 
-    MIGRATION_DATABASE_URL=postgresql://... python migrate_schema.py           # mostra o que falta
-    MIGRATION_DATABASE_URL=postgresql://... python migrate_schema.py --apply   # aplica
+    MIGRATION_DATABASE_URL=postgresql://... python -m scripts.migrate_schema           # mostra o que falta
+    MIGRATION_DATABASE_URL=postgresql://... python -m scripts.migrate_schema --apply   # aplica
 
-Faça o backup antes (backup_postgres.py). A URL nunca é exibida.
+Faça o backup antes (scripts/backup_postgres.py). A URL nunca é exibida.
 """
 import argparse
 import os
@@ -13,11 +13,11 @@ import os
 from dotenv import load_dotenv
 from sqlalchemy.exc import SQLAlchemyError
 
-from database import initialize_database, make_engine, pending_migrations
+from app.database import initialize_database, make_engine, pending_migrations
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Aplica a migração de estrutura do Finance Dev Core.')
+    parser = argparse.ArgumentParser(description='Aplica a migração de estrutura do Finance DevCore.')
     parser.add_argument('--apply', action='store_true', help='Aplica os comandos pendentes.')
     args = parser.parse_args()
     load_dotenv()

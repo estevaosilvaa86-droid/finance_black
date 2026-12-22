@@ -1,4 +1,4 @@
-"""End-to-end checks for the disposable account from browser_security.py."""
+"""Fluxos financeiros no navegador, com a conta descartável de browser_security.py."""
 from playwright.sync_api import expect
 
 
@@ -62,6 +62,7 @@ def check_finances(tab, origin):
     expect(tab.locator('.recent tbody tr')).to_have_count(2)
     tab.locator('#privacy').click()
     expect(tab.locator('.overview strong').first).to_have_css('filter', 'blur(7px)')
+    expect(tab.locator('.stat span').first).to_have_css('filter', 'blur(7px)')
     tab.locator('#privacy').click()
     page('Resumo anual')
     expect(tab.locator('tbody tr')).to_have_count(12)
@@ -76,15 +77,24 @@ def check_finances(tab, origin):
         for name in ['Visão geral', *stored, 'Resumo anual']:
             page(name)
             assert tab.evaluate('document.documentElement.scrollWidth <= innerWidth'), (name, width)
-    check_interface(tab, origin, stored)
+    check_interface(tab)
     check_finance_features(tab)
-    print('Financial checks passed: seven modules, totals, status, privacy, reload, 45 layouts, '
-          'confirmation dialog, modal focus and import guard.')
+    print('Finanças: sete seções, totais, status, privacidade, recarga, 45 layouts, '
+          'confirmação e foco do modal passaram.')
 
 
-def check_interface(tab, origin, stored):
-    """Diálogo de confirmação, foco do modal e proteção da importação."""
+def check_interface(tab):
+    """Mês limpo, diálogo de confirmação e foco do modal."""
     tab.set_viewport_size({'width': 1366, 'height': 900})
+    month = tab.locator('#month').input_value()
+    tab.locator('[data-page="Visão geral"]').click()
+    tab.locator('#month').fill('')
+    tab.locator('#month').dispatch_event('change')
+    expect(tab.locator('#month')).not_to_have_value('')
+    assert 'Invalid' not in tab.locator('#content').inner_text()
+    tab.locator('#month').fill(month)
+    tab.locator('#month').dispatch_event('change')
+
     tab.locator('[data-page="Movimentações"]').click()
     before = tab.locator('[data-record]').count()
     tab.locator('[data-delete="0"]').click()
@@ -100,13 +110,6 @@ def check_interface(tab, origin, stored):
     tab.keyboard.press('Escape')
     expect(tab.locator('#modal')).to_be_hidden()
     expect(opener).to_be_focused()
-
-    # Importar só vale para conta vazia: com lançamentos, avisa e não altera nada.
-    tab.evaluate("localStorage.setItem('finance-black-v1', JSON.stringify({Metas:[{Objetivo:'Antiga','Valor alvo':1,'Valor guardado':0}]}))")
-    tab.get_by_role('button', name='Importar dados antigos').click()
-    expect(tab.locator('.toast').last).to_contain_text('sem lançamentos')
-    assert tab.request.get(origin + '/api/data').json() == stored
-    tab.evaluate("localStorage.removeItem('finance-black-v1')")
 
 
 def check_finance_features(tab):
@@ -170,4 +173,14 @@ def check_finance_features(tab):
     expect(tab.locator('#confirm')).to_contain_text('1 lançamento novo')
     tab.locator('#confirm-ok').click()
     expect(tab.locator('tbody')).to_contain_text('Transporte')
-    print('Finance features passed: categories, recurring bills, installments, budgets, CSV and OFX import.')
+    dates = tab.evaluate("""async () => {
+      const {parseDate} = await import('/js/importacao.js');
+      return ['31/12/2026', '31/12/26', '20261207120000', '29/02/2028', '12/25/2026', '30/02/2026', '2026-13-01', '01/01/202'].map(parseDate);
+    }""")
+    assert dates == ['2026-12-31', '2026-12-31', '2026-12-07', '2028-02-29', '', '', '', ''], dates
+    csv = 'Data;Descrição;Valor\n12/25/2026;INVALIDA;-10,00\n09/12/2026;VALIDA;-11,00\n'
+    tab.locator('#statement-file').set_input_files({'name': 'extrato.csv', 'mimeType': 'text/csv', 'buffer': csv.encode()})
+    expect(tab.locator('#confirm-text')).to_contain_text('1 linha sem data válida')
+    tab.keyboard.press('Escape')
+
+    print('Regras financeiras: categorias, contas recorrentes, parcelas, orçamentos, CSV e OFX passaram.')

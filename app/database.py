@@ -1,3 +1,4 @@
+"""Conexão com o banco e criação do que falta na estrutura (só acrescenta)."""
 from pathlib import Path
 
 from sqlalchemy import create_engine, inspect, text
@@ -6,7 +7,8 @@ from sqlalchemy.engine import make_url
 
 def make_engine(database_url=None):
     if database_url is None:
-        database_url = f'sqlite:///{Path(__file__).resolve().with_name("finance.db").as_posix()}'
+        # O banco local fica na raiz do projeto, onde estava antes de o código ir para app/.
+        database_url = f'sqlite:///{(Path(__file__).resolve().parent.parent / "finance.db").as_posix()}'
     url = make_url(database_url)
     if url.drivername in {'postgres', 'postgresql'}:
         url = url.set(drivername='postgresql+psycopg')

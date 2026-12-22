@@ -19,7 +19,7 @@ import pyotp
 import segno
 from cryptography.fernet import Fernet, InvalidToken
 
-ISSUER = 'Finance Dev Core'
+ISSUER = 'Finance DevCore'
 STEP = 30
 code_pattern = re.compile(r'\d{6}')
 recovery_pattern = re.compile(r'[a-z0-9]{5}-[a-z0-9]{5}')

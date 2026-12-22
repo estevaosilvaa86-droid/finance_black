@@ -1,3 +1,5 @@
+"""Procura senhas e chaves nos arquivos e em todos os commits do Git, sem mostrar
+o valor encontrado: `python -m scripts.audit_secrets`."""
 import re
 import subprocess
 from pathlib import Path

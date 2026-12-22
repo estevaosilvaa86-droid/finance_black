@@ -1,3 +1,5 @@
+"""Hash de senhas (Argon2), consulta a senhas vazadas e o middleware que protege
+todas as requisições: origem, tamanho, tipo de conteúdo e cabeçalhos."""
 import hashlib
 import hmac
 import re

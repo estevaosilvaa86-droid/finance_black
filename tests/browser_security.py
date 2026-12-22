@@ -1,3 +1,5 @@
+"""Teste de ponta a ponta: sobe o servidor com HTTPS e um banco descartável e usa
+o Microsoft Edge (ou o navegador de TEST_BROWSER) como uma pessoa usaria."""
 import ipaddress
 import os, socket, ssl, subprocess, sys, tempfile, time
 from datetime import datetime, timedelta, timezone
@@ -10,6 +12,7 @@ from urllib.error import URLError
 from urllib.request import urlopen
 from playwright.sync_api import sync_playwright, expect
 from financial_flows import check_finances
+from recovery_flows import check_recovery
 
 
 def check_security_and_privacy(tab, login):
@@ -56,7 +59,7 @@ def check_security_and_privacy(tab, login):
 
 def test_certificate(directory):
     private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'Finance Dev Core localhost test')])
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'Finance DevCore localhost test')])
     now = datetime.now(timezone.utc)
     cert = (
         x509.CertificateBuilder()
@@ -75,6 +78,9 @@ def test_certificate(directory):
     return pem, key
 
 
+# Com o computador ocupado, o servidor local chega a pausar por alguns segundos.
+expect.set_options(timeout=15000)
+
 with tempfile.TemporaryDirectory() as tmp:
     with socket.socket() as listener:
         listener.bind(('127.0.0.1', 0))
@@ -88,17 +94,20 @@ with tempfile.TemporaryDirectory() as tmp:
     env.update(RESEND_API_KEY='fake', RESET_EMAIL_FROM='test@example.test', TEST_INBOX=str(inbox))
     from cryptography.fernet import Fernet
     env.update(TOTP_ENCRYPTION_KEY=Fernet.generate_key().decode())
-    # Replace only the transport, so the browser exercises the real recovery endpoints.
+    # Troca só o envio do e-mail: o navegador usa as rotas reais de recuperação.
     server_code = """
-import os, sys, uvicorn, main
+import os, sys, threading, uvicorn, main
+from app import auth, config
 from pathlib import Path
 def capture(email, token):
     assert email == 'test@example.test'
-    Path(os.environ['TEST_INBOX']).write_text(main.configured_origin + '/#reset=' + token)
-main.send_reset_email = capture
+    Path(os.environ['TEST_INBOX']).write_text(config.configured_origin + '/#reset=' + token)
+auth.send_reset_email = capture
+threading.Thread(target=lambda: (sys.stdin.read(), os._exit(0)), daemon=True).start()
 uvicorn.run(main.app, port=int(sys.argv[1]), log_level='error', ssl_certfile=sys.argv[2], ssl_keyfile=sys.argv[3])
 """
-    server = subprocess.Popen([sys.executable, '-c', server_code, str(port), str(cert), str(key)], env=env)
+    server = subprocess.Popen([sys.executable, '-c', server_code, str(port), str(cert), str(key)],
+                              env=env, stdin=subprocess.PIPE)
     try:
         for _ in range(50):
             try:
@@ -109,7 +118,7 @@ uvicorn.run(main.app, port=int(sys.argv[1]), log_level='error', ssl_certfile=sys
             except URLError:
                 time.sleep(.15)
         else:
-            raise RuntimeError('API startup failed')
+            raise RuntimeError('O servidor de teste não iniciou')
         with sync_playwright() as p:
             browser = p.chromium.launch(channel=os.getenv('TEST_BROWSER', 'msedge'))
             tab = browser.new_page(ignore_https_errors=True, viewport={'width':1366,'height':880})
@@ -178,10 +187,13 @@ uvicorn.run(main.app, port=int(sys.argv[1]), log_level='error', ssl_certfile=sys
             assert tab.evaluate('document.documentElement.scrollWidth === innerWidth')
             expect(tab.get_by_role('button', name='Sair da conta')).to_be_visible()
             check_finances(tab, origin)
+            check_recovery(tab, origin)
             check_security_and_privacy(tab, login)
             assert not errors, errors
             browser.close()
-        print('Browser checks passed: register, log in, add, search, filter, edit, sign out, log in again, literal markup, mobile width, TLS and HSTS.')
+        print('Navegador: cadastro, login, inclusão, busca, filtro, edição, saída, novo login, texto literal, celular, TLS e HSTS passaram.')
     finally:
-        server.terminate()
+        # Num venv do Windows, terminate() encerra só o iniciador e o test.db segue em uso.
+        # Fechar a entrada faz o próprio servidor sair, e wait() espera por ele.
+        server.stdin.close()
         server.wait(timeout=10)

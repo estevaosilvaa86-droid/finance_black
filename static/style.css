@@ -1,4 +1,4 @@
-/* Finance Dev Core · DevCore Tecnologia
+/* Finance DevCore · DevCore Tecnologia
    Sistema visual: preto profundo, acento lilás, tipografia Manrope.
    Ordem: tokens > base > controles > autenticação > aplicação > componentes
    > responsivo > movimento. */
@@ -88,7 +88,7 @@ button, input, select {
 input, select { width: 100%; font-size: 15px }
 input::placeholder { color: var(--subtle) }
 input:hover, select:hover { border-color: #3a3848 }
-input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-wash) }
+input:focus, input:focus-within, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-wash) }
 input[type=date], input[type=month] { color-scheme: dark }
 label { display: grid; gap: 8px; font-size: 12.5px; font-weight: 600; min-width: 0; color: #d9d6e2 }
 button { cursor: pointer; font-weight: 600; background: var(--card-2) }
@@ -203,7 +203,6 @@ input:focus-visible, select:focus-visible { outline: none }
 #message { margin-top: 16px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--accent-wash); border: 1px solid rgb(167 139 250 / .22); color: #ddd3ff }
 #message.is-error { color: var(--negative); background: rgb(255 159 179 / .07); border-color: rgb(255 159 179 / .22) }
 #message.success { color: var(--positive); background: rgb(95 212 174 / .07); border-color: rgb(95 212 174 / .22) }
-.spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; display: inline-block; vertical-align: -3px; margin-right: 8px }
 
 /* ---------- Abertura (enquanto a sessão é verificada) ---------- */
 .boot { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: var(--bg) }
@@ -652,7 +651,7 @@ tfoot :is(th, td) { padding: 14px 18px 14px 0; border-top: 1px solid var(--line-
   tfoot :is(th, td) { display: flex; justify-content: space-between; gap: 10px; border: 0; padding: 4px 0 }
   tfoot td::before { content: attr(data-label); font-size: 12px; color: var(--muted); font-weight: 500 }
 }
-.private :is(.stat strong, .record-totals, .alert b, tfoot) { filter: blur(7px); user-select: none }
+.private :is(.stat strong, .stat span, .record-totals, .alert b, tfoot) { filter: blur(7px); user-select: none }
 .dashgrid > .panel > button[data-go] { align-self: flex-start }
 .annual .zero { color: var(--subtle) }
 @media (max-width: 1050px) { .dashgrid.even { grid-template-columns: 100% } }

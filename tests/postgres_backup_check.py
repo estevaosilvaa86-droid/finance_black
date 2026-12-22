@@ -1,4 +1,5 @@
-"""Run the backup/restore checks against two databases in a disposable cluster."""
+"""Backup e restauração reais entre dois bancos de um PostgreSQL descartável, e a
+inicialização em modo de produção com uma conta já existente."""
 import os
 import secrets
 import socket
@@ -11,8 +12,8 @@ import psycopg
 from cryptography.fernet import Fernet
 from sqlalchemy import text
 
-from backup_postgres import backup, binary, restore
-from database import initialize_database, make_engine
+from scripts.backup_postgres import backup, binary, restore
+from app.database import initialize_database, make_engine
 
 
 def main():
@@ -109,10 +110,10 @@ def verify_backup(base, folder):
 
 
 def verify_deploy(url):
-    """Exercise production startup against a disposable database with an existing account."""
+    """Inicia o app como em produção, num banco descartável com uma conta existente."""
     from unittest.mock import patch
     from fastapi.testclient import TestClient
-    from security import hash_password
+    from app.security import hash_password
 
     old = make_engine(url)
     initialize_database(old)
@@ -128,7 +129,8 @@ def verify_deploy(url):
     with patch.dict(os.environ, DATABASE_URL=url, APP_ENV='production', APP_ORIGIN=origin,
                     COOKIE_SECURE='true', REGISTRATION_ENABLED='true'):
         import main
-        assert main.engine.url.database == 'postgres' and main.engine.url.host == '127.0.0.1'
+        from app import config, core
+        assert config.engine.url.database == 'postgres' and config.engine.url.host == '127.0.0.1'
         try:
             with TestClient(main.app, base_url=origin, headers=headers) as client:
                 assert client.get('/api/health').status_code == 200
@@ -137,7 +139,7 @@ def verify_deploy(url):
                 assert client.get('/api/data').json() == payload
                 assert client.post('/api/logout').status_code == 200
                 new = {'email':'new@example.test', 'password':'second test password'}
-                with patch.object(main, 'password_is_breached', return_value=False):
+                with patch.object(core, 'password_is_breached', return_value=False):
                     assert client.post('/api/register', json=new).status_code == 200
                     assert client.post('/api/register', json=dict(new, email=existing['email'])).status_code == 200
                 assert client.post('/api/login', json=new).status_code == 200
@@ -146,8 +148,8 @@ def verify_deploy(url):
                 assert client.post('/api/login', json=existing).status_code == 200
                 assert client.get('/api/data').json() == payload
         finally:
-            main.engine.dispose()
-    print('Production startup, existing account, public signup and isolation passed.')
+            config.engine.dispose()
+    print('Produção: inicialização, conta existente, cadastro e isolamento passaram.')
 
 
 if __name__ == '__main__':

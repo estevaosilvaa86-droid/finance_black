@@ -1,3 +1,5 @@
+"""Backup cifrado do PostgreSQL e restauração num banco vazio:
+`python -m scripts.backup_postgres backup|restore ARQUIVO.backup`."""
 import argparse
 import os
 import shutil
@@ -12,7 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError, SQLAlchemyError
 
-from database import make_engine
+from app.database import make_engine
 
 MAX_ARCHIVE = 64 * 1024 * 1024
 MAX_ENCRYPTED = (MAX_ARCHIVE + 128) * 4 // 3 + 16
@@ -144,7 +146,7 @@ def restore(dsn, key, source, protected=()):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Backup criptografado e restauração de teste do Finance Dev Core.')
+    parser = argparse.ArgumentParser(description='Backup criptografado e restauração de teste do Finance DevCore.')
     parser.add_argument('operation', choices=['backup', 'restore'])
     parser.add_argument('archive', type=Path)
     args = parser.parse_args()
