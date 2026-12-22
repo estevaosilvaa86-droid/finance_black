@@ -88,7 +88,7 @@ button, input, select {
 input, select { width: 100%; font-size: 15px }
 input::placeholder { color: var(--subtle) }
 input:hover, select:hover { border-color: #3a3848 }
-input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-wash) }
+input:focus, input:focus-within, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-wash) }
 input[type=date], input[type=month] { color-scheme: dark }
 label { display: grid; gap: 8px; font-size: 12.5px; font-weight: 600; min-width: 0; color: #d9d6e2 }
 button { cursor: pointer; font-weight: 600; background: var(--card-2) }

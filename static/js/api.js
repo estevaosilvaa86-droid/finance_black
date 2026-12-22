@@ -9,6 +9,7 @@ import {$, download} from './util.js';
 
 let queue = Promise.resolve();
 let pending = 0;
+const WARN_BYTES = 1_800_000; // o servidor recusa acima de 2.000.000
 
 // Há algo que o servidor ainda não confirmou (em envio ou recusado)?
 export const hasUnsaved = () => pending > 0 || JSON.stringify(state.db) !== state.saved.json;
@@ -66,10 +67,15 @@ export function save() {
       version = current.version;
     } else if (!r.ok) throw await failure(r);
     state.saved = {json: snapshot, version};
-    if (pending === 1) showSaveStatus('Alterações salvas.');
+    const nearLimit = new Blob([snapshot]).size > WARN_BYTES;
+    if (pending === 1) showSaveStatus('Alterações salvas.' + (nearLimit ? ' A conta está perto do limite de 2 MB: exporte e exclua lançamentos antigos.' : ''));
   }).catch(error => {
     if (error instanceof TypeError) error.message = 'Sem conexão com o servidor. Suas alterações continuam nesta aba.';
-    if (pending === 1) showSaveStatus(error.message, {failed: true, action: actionFor(error)});
+    if (pending === 1) {
+      showSaveStatus(error.message, {failed: true, action: actionFor(error)});
+      // Quem salvou com a página rolada não vê a faixa do topo.
+      toast(error.message, 'error');
+    }
     throw error;
   }).finally(() => {
     pending--;
@@ -80,9 +86,9 @@ export function save() {
 // Conflito: oferece reaplicar as alterações desta aba sobre a versão nova,
 // baixá-las num arquivo ou descartá-las. Nada é sobrescrito sem escolha.
 export function openConflict() {
-  modalCard('CONFLITO', 'Alterações em outra sessão', `<p class="muted">Enquanto você editava, esta conta foi salva em outro lugar (outra aba, outro aparelho). Suas alterações não foram perdidas.</p>
+  modalCard('CONFLITO', 'Alterações em outra sessão', `<p class="muted">Enquanto você editava, esta conta foi salva em outro lugar (outra aba, outro aparelho). Suas alterações não foram perdidas: você pode reaplicá-las sobre a versão atual.</p>
     <div class="security-actions">
-      <button type="button" class="auth-primary" data-conflict="rebase">Reaplicar minhas alterações na versão atual</button>
+      <button type="button" class="auth-primary" data-conflict="rebase">Reaplicar minhas alterações</button>
       <button type="button" data-conflict="download">Baixar minhas alterações (JSON)</button>
       <button type="button" class="danger" data-conflict="discard">Descartar minhas alterações</button>
     </div>`);

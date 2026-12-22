@@ -54,7 +54,7 @@ def check_recovery(tab, origin):
     add('Desta aba')
     expect(tab.locator('#save-status')).to_contain_text('outra sessão')
     tab.get_by_role('button', name='Resolver conflito').click()
-    tab.get_by_role('button', name='Reaplicar minhas alterações na versão atual').click()
+    tab.get_by_role('button', name='Reaplicar minhas alterações').click()
     expect(tab.locator('#save-status')).to_have_text('Alterações salvas.')
     assert {'Da outra sessão', 'Desta aba'} <= set(descriptions())
 
@@ -90,4 +90,24 @@ def check_recovery(tab, origin):
     tab.reload()
     expect(tab.locator('#app')).to_be_visible()
     assert not tab.evaluate("async () => (await import('/js/api.js')).hasUnsaved()")
+
+    # Perto dos 2 MB a tela avisa; acima disso explica por que não salvou.
+    def fill(size):
+        filler = {'Tipo': 'Despesa', 'Categoria': 'x' * 400, 'Data': '2020-01-01', 'Valor': 1}
+        record = dict(filler, Descrição='y' * 400)
+        count = size // (len(json.dumps(record, ensure_ascii=False, separators=(',', ':')).encode()) + 1)
+        tab.evaluate("""async ([record, count]) => {
+          const {state} = await import('/js/estado.js'), {save} = await import('/js/api.js');
+          state.db = {Movimentações: Array(count).fill(record)};
+          save();
+        }""", [record, count])
+    before = api('GET')
+    fill(1_900_000)
+    expect(tab.locator('#save-status')).to_contain_text('perto do limite')
+    fill(2_100_000)
+    expect(tab.locator('#save-status')).to_contain_text('passaram do limite')
+    api('PUT', before)
+    tab.once('dialog', lambda dialog: dialog.accept())  # aviso de alteração não salva
+    tab.reload()
+    expect(tab.locator('#app')).to_be_visible()
     print('Recovery checks passed: rebase, conflict 412 and expired session 401 without losing typed data.')
