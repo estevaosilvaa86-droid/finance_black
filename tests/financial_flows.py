@@ -163,4 +163,14 @@ def check_finance_features(tab):
     expect(tab.locator('#confirm')).to_contain_text('1 lançamento novo')
     tab.locator('#confirm-ok').click()
     expect(tab.locator('tbody')).to_contain_text('Transporte')
+    dates = tab.evaluate("""async () => {
+      const {parseDate} = await import('/js/importacao.js');
+      return ['31/12/2026', '31/12/26', '20261207120000', '29/02/2028', '12/25/2026', '30/02/2026', '2026-13-01', '01/01/202'].map(parseDate);
+    }""")
+    assert dates == ['2026-12-31', '2026-12-31', '2026-12-07', '2028-02-29', '', '', '', ''], dates
+    csv = 'Data;Descrição;Valor\n12/25/2026;INVALIDA;-10,00\n09/12/2026;VALIDA;-11,00\n'
+    tab.locator('#statement-file').set_input_files({'name': 'extrato.csv', 'mimeType': 'text/csv', 'buffer': csv.encode()})
+    expect(tab.locator('#confirm-text')).to_contain_text('1 linha sem data válida')
+    tab.keyboard.press('Escape')
+
     print('Regras financeiras: categorias, contas recorrentes, parcelas, orçamentos, CSV e OFX passaram.')

@@ -3,7 +3,7 @@ import {save} from './api.js';
 import {canonicalCategory, rows, state} from './estado.js';
 import {askConfirm, toast} from './interface.js';
 import {render} from './telas.js';
-import {cents, fold, plural} from './util.js';
+import {addMonths, cents, fold, plural} from './util.js';
 
 const CATEGORY_RULES = [
   ['Salário', /salario|folha|pagto sal|proventos/],
@@ -28,13 +28,14 @@ export function parseAmount(text) {
   return Number.isFinite(n) ? n : NaN;
 }
 
+// Data ISO, ou '' se não for uma data do calendário: uma única data inválida
+// faria o servidor recusar todas as gravações seguintes.
 export function parseDate(text) {
   const s = String(text).trim();
-  let m = s.match(/^(\d{4})-?(\d{2})-?(\d{2})/);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-  m = s.match(/^(\d{2})\/(\d{2})\/(\d{2,4})/);
-  if (m) return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2]}-${m[1]}`;
-  return '';
+  let iso = '', m = s.match(/^(\d{4})-?(\d{2})-?(\d{2})/);
+  if (m) iso = `${m[1]}-${m[2]}-${m[3]}`;
+  else if ((m = s.match(/^(\d{2})\/(\d{2})\/(\d{4}|\d{2})(?!\d)/))) iso = `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2]}-${m[1]}`;
+  return iso && addMonths(iso, 0) === iso ? iso : '';
 }
 
 function parseOFX(text) {
@@ -70,8 +71,10 @@ export async function importStatement(file) {
   } catch {
     text = new TextDecoder('windows-1252').decode(bytes); // bancos brasileiros costumam usar este formato
   }
-  const parsed = (/<OFX>|<STMTTRN>/i.test(text) ? parseOFX(text) : parseCSV(text))
-    .filter(t => t.date && Number.isFinite(t.amount) && t.amount !== 0).slice(0, MAX_ROWS);
+  const valued = (/<OFX>|<STMTTRN>/i.test(text) ? parseOFX(text) : parseCSV(text))
+    .filter(t => Number.isFinite(t.amount) && t.amount !== 0);
+  const dated = valued.filter(t => t.date), undated = valued.length - dated.length;
+  const parsed = dated.slice(0, MAX_ROWS);
   if (!parsed.length) return toast('Nenhum lançamento reconhecido. Confira se o arquivo é um extrato OFX ou CSV.', 'error');
   // Mesmo dia, valor e descrição = lançamento que já existe.
   const key = x => `${x.Data}|${cents(x.Valor)}|${fold(x.Descrição)}`;
@@ -89,7 +92,7 @@ export async function importStatement(file) {
   const income = fresh.filter(x => x.Tipo === 'Receita').length, expense = fresh.length - income;
   if (!await askConfirm({
     title: 'Importar extrato',
-    text: `${fresh.length} ${plural(fresh.length, 'lançamento novo', 'lançamentos novos')}: ${income} ${plural(income, 'receita', 'receitas')} e ${expense} ${plural(expense, 'despesa', 'despesas')}.${skipped ? ` ${skipped} já ${plural(skipped, 'existia e será ignorado', 'existiam e serão ignorados')}.` : ''} As categorias são sugeridas e podem ser editadas depois.`,
+    text: `${fresh.length} ${plural(fresh.length, 'lançamento novo', 'lançamentos novos')}: ${income} ${plural(income, 'receita', 'receitas')} e ${expense} ${plural(expense, 'despesa', 'despesas')}.${skipped ? ` ${skipped} já ${plural(skipped, 'existia e será ignorado', 'existiam e serão ignorados')}.` : ''}${undated ? ` ${undated} ${plural(undated, 'linha', 'linhas')} sem data válida (dia/mês/ano) ${plural(undated, 'ficará', 'ficarão')} de fora.` : ''} As categorias são sugeridas e podem ser editadas depois.`,
     confirm: 'Importar'
   })) return;
   state.db['Movimentações'] = [...rows('Movimentações'), ...fresh];

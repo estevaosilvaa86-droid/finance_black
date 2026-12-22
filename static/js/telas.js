@@ -330,7 +330,7 @@ function inputFor(field, value) {
     return `<label>${field}<select name="${field}">${choices.map(choice => `<option ${choice === value ? 'selected' : ''}>${choice}</option>`).join('')}</select></label>`;
   }
   const attributes = field.includes('Valor') ? `type="number" min="0" max="${MAX_AMOUNT}" step="0.01" inputmode="decimal"` :
-    ['Data', 'Vencimento', 'Prazo'].includes(field) ? 'type="date"' :
+    ['Data', 'Vencimento', 'Prazo'].includes(field) ? 'type="date" max="9999-12-31"' :
       'type="text" maxlength="500" pattern=".*\\S.*" title="Preencha com texto, não só espaços."';
   const list = field === 'Categoria' ? ' list="category-options" autocomplete="off"' : '';
   const optional = OPTIONAL_INPUTS.includes(field);
