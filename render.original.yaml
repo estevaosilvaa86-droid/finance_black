@@ -1,4 +1,4 @@
-# PRODUÇÃO (branch main). A demonstração está em render.yaml.
+# PRODUÇÃO (branch main).
 # Antes de renomear, confira se um Blueprint do Render aponta para este arquivo.
 services:
 - type: web

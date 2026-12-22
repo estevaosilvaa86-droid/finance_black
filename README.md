@@ -62,7 +62,7 @@ sql/                 Usuário do banco com permissões mínimas
 tests/               Testes da API, do navegador e do backup
 docs/                Documentação e imagens
 .github/workflows/   Testes automáticos no GitHub
-render*.yaml         Configuração da hospedagem no Render
+render.original.yaml Configuração da hospedagem no Render
 ```
 
 O que cada arquivo faz está explicado em [docs/CODIGO.md](docs/CODIGO.md).
@@ -93,12 +93,11 @@ O segundo teste abre o Microsoft Edge. Para usar o Chrome, defina `TEST_BROWSER=
 
 ## Como publicar
 
-O passo a passo está em [docs/ENTREGA.md](docs/ENTREGA.md). Há dois arquivos do Render:
+O passo a passo está em [docs/ENTREGA.md](docs/ENTREGA.md). A configuração de produção do Render fica em `render.original.yaml` e usa a branch `main`.
 
-| Arquivo | Uso |
-|---|---|
-| `render.original.yaml` | **Produção**, a partir da branch `main` |
-| `render.yaml` | **Demonstração**, hoje suspensa |
+## Licença
+
+Código sob a [licença MIT](LICENSE). A fonte Manrope tem [licença própria](static/manrope-OFL.txt).
 
 ---
 Projeto de estudo de [Estevão Silva](https://github.com/estevaosilvaa86-droid), estudante de Análise e Desenvolvimento de Sistemas.

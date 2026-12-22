@@ -31,12 +31,9 @@ O mesmo servidor entrega o site e a API. Você precisa de uma hospedagem para Py
 
 Guarde `TOTP_ENCRYPTION_KEY` com os outros segredos. Se ela for perdida ou trocada, quem usa 2FA só entra com um código de recuperação.
 
-### Arquivos do Render
+### Arquivo do Render
 
-- `render.original.yaml` é o da **produção**, na branch `main`.
-- `render.yaml` é o da **demonstração**, na branch `demo-stable`, hoje suspensa.
-
-Um [Blueprint do Render](https://render.com/docs/infrastructure-as-code) procura `render.yaml`, a menos que outro caminho tenha sido escolhido. Antes de renomear qualquer um dos dois, veja no painel se existe um Blueprint e qual arquivo ele usa. Para desativar um serviço ligado a um Blueprint, desligue o Blueprint primeiro: se só o serviço for apagado, a próxima sincronização o recria.
+`render.original.yaml` descreve a produção, na branch `main`. Um [Blueprint do Render](https://render.com/docs/infrastructure-as-code) procura `render.yaml`, a menos que outro caminho tenha sido escolhido no painel. Antes de renomear o arquivo, veja se existe um Blueprint e qual caminho ele usa.
 
 ## 3. Contas
 

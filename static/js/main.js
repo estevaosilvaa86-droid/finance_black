@@ -2,7 +2,6 @@
 // Os outros módulos só definem funções; nada roda antes deste arquivo.
 import {accept, bindApi, fetchData} from './api.js';
 import {state} from './estado.js';
-import {bindImport} from './importacao.js';
 import {authMessage, bindInterface} from './interface.js';
 import {bindSecurity, loadPublicConfig, showRecovery} from './seguranca.js';
 import {bindScreens, render} from './telas.js';
@@ -30,7 +29,6 @@ $('month').value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2
 bindInterface();
 bindApi();
 bindScreens();
-bindImport();
 bindSecurity(enterApp);
 loadPublicConfig();
 

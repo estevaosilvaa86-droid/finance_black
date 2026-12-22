@@ -76,14 +76,14 @@ def check_finances(tab, origin):
         for name in ['Visão geral', *stored, 'Resumo anual']:
             page(name)
             assert tab.evaluate('document.documentElement.scrollWidth <= innerWidth'), (name, width)
-    check_interface(tab, origin, stored)
+    check_interface(tab)
     check_finance_features(tab)
     print('Finanças: sete seções, totais, status, privacidade, recarga, 45 layouts, '
-          'confirmação, foco do modal e proteção da importação passaram.')
+          'confirmação e foco do modal passaram.')
 
 
-def check_interface(tab, origin, stored):
-    """Diálogo de confirmação, foco do modal e proteção da importação."""
+def check_interface(tab):
+    """Diálogo de confirmação e foco do modal."""
     tab.set_viewport_size({'width': 1366, 'height': 900})
     tab.locator('[data-page="Movimentações"]').click()
     before = tab.locator('[data-record]').count()
@@ -100,13 +100,6 @@ def check_interface(tab, origin, stored):
     tab.keyboard.press('Escape')
     expect(tab.locator('#modal')).to_be_hidden()
     expect(opener).to_be_focused()
-
-    # Importar só vale para conta vazia: com lançamentos, avisa e não altera nada.
-    tab.evaluate("localStorage.setItem('finance-black-v1', JSON.stringify({Metas:[{Objetivo:'Antiga','Valor alvo':1,'Valor guardado':0}]}))")
-    tab.get_by_role('button', name='Importar dados antigos').click()
-    expect(tab.locator('.toast').last).to_contain_text('sem lançamentos')
-    assert tab.request.get(origin + '/api/data').json() == stored
-    tab.evaluate("localStorage.removeItem('finance-black-v1')")
 
 
 def check_finance_features(tab):

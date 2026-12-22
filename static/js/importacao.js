@@ -1,10 +1,9 @@
-// Importações lidas só no navegador: extrato bancário (OFX ou CSV) e dados
-// antigos guardados no localStorage pela primeira versão do produto.
-import {save, whenSaved} from './api.js';
-import {canonicalCategory, modules, rows, state} from './estado.js';
+// Importação do extrato bancário (OFX ou CSV), lido só no navegador.
+import {save} from './api.js';
+import {canonicalCategory, rows, state} from './estado.js';
 import {askConfirm, toast} from './interface.js';
 import {render} from './telas.js';
-import {$, cents, fold, plural} from './util.js';
+import {cents, fold, plural} from './util.js';
 
 const CATEGORY_RULES = [
   ['Salário', /salario|folha|pagto sal|proventos/],
@@ -97,59 +96,4 @@ export async function importStatement(file) {
   save();
   render();
   toast(`${fresh.length} ${plural(fresh.length, 'lançamento importado', 'lançamentos importados')}.`, 'success');
-}
-
-// Chave gravada no navegador pela versão anterior do produto, antes da marca
-// Finance DevCore. Não aparece na interface: existe só para que quem ainda tem
-// dados locais antigos consiga importá-los. Renomear quebraria essa importação.
-const LEGACY_STORAGE_KEY = 'finance-black-v1';
-
-// Lê os dados antigos do navegador e só aceita o formato do painel: um objeto
-// cujos valores são listas de registros. Qualquer outra coisa é descartada.
-function legacyData() {
-  let parsed;
-  try {
-    parsed = JSON.parse(localStorage.getItem(LEGACY_STORAGE_KEY) || 'null');
-  } catch {
-    return null;
-  }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-  const data = Object.fromEntries(Object.entries(parsed)
-    .filter(([key, value]) => key in modules && Array.isArray(value) && value.length));
-  return Object.keys(data).length ? data : null;
-}
-
-async function importLegacy() {
-  if (Object.values(state.db).some(list => Array.isArray(list) && list.length)) {
-    toast('A importação só está disponível para contas ainda sem lançamentos.');
-    return;
-  }
-  const data = legacyData();
-  if (!data) {
-    toast('Nenhum dado antigo foi encontrado neste navegador.');
-    return;
-  }
-  const count = Object.values(data).reduce((total, list) => total + list.length, 0);
-  if (!await askConfirm({
-    title: 'Importar dados antigos',
-    text: `Encontramos ${count} ${plural(count, 'registro salvo', 'registros salvos')} neste navegador. Deseja importá-los para esta conta?`,
-    confirm: 'Importar'
-  })) return;
-  const previous = state.db;
-  state.db = data;
-  save();
-  try {
-    await whenSaved();
-    state.lastView = null;
-    render();
-    toast(`Importação concluída: ${count} ${plural(count, 'registro', 'registros')}.`, 'success');
-  } catch {
-    state.db = previous;
-    render();
-    toast('Importação não concluída. Nenhum dado foi alterado.', 'error');
-  }
-}
-
-export function bindImport() {
-  $('import').addEventListener('click', importLegacy);
 }
