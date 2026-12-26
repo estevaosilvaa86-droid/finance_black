@@ -1,5 +1,9 @@
 """Teste de ponta a ponta: sobe o servidor com HTTPS e um banco descartável e usa
-o Microsoft Edge (ou o navegador de TEST_BROWSER) como uma pessoa usaria."""
+o Microsoft Edge (ou o navegador de TEST_BROWSER) como uma pessoa usaria.
+
+Sem argumentos, roda tudo em sequência. Com o nome de uma parte (financas,
+planejamento, recuperacao ou conta), roda o acesso e só ela: cada processo tem
+servidor e banco próprios, então as partes podem rodar ao mesmo tempo."""
 import ipaddress
 import os, socket, ssl, subprocess, sys, tempfile, time
 from datetime import datetime, timedelta, timezone
@@ -12,6 +16,7 @@ from urllib.error import URLError
 from urllib.request import urlopen
 from playwright.sync_api import sync_playwright, expect
 from financial_flows import check_finances
+from planning_flows import check_planning
 from recovery_flows import check_recovery
 
 
@@ -77,6 +82,16 @@ def test_certificate(directory):
     ))
     return pem, key
 
+
+PARTS = {
+    'financas': lambda tab, origin, login: check_finances(tab, origin),
+    'planejamento': lambda tab, origin, login: check_planning(tab, origin),
+    'recuperacao': lambda tab, origin, login: check_recovery(tab, origin),
+    'conta': lambda tab, origin, login: check_security_and_privacy(tab, login),
+}
+chosen = sys.argv[1:] or list(PARTS)
+if not set(chosen) <= set(PARTS):
+    sys.exit('Partes disponíveis: ' + ', '.join(PARTS))
 
 # Com o computador ocupado, o servidor local chega a pausar por alguns segundos.
 expect.set_options(timeout=15000)
@@ -186,9 +201,8 @@ uvicorn.run(main.app, port=int(sys.argv[1]), log_level='error', ssl_certfile=sys
             tab.set_viewport_size({'width':390,'height':844})
             assert tab.evaluate('document.documentElement.scrollWidth === innerWidth')
             expect(tab.get_by_role('button', name='Sair da conta')).to_be_visible()
-            check_finances(tab, origin)
-            check_recovery(tab, origin)
-            check_security_and_privacy(tab, login)
+            for name in chosen:
+                PARTS[name](tab, origin, login)
             assert not errors, errors
             browser.close()
         print('Navegador: cadastro, login, inclusão, busca, filtro, edição, saída, novo login, texto literal, celular, TLS e HSTS passaram.')

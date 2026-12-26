@@ -145,6 +145,7 @@ class SecurityTests(unittest.TestCase):
             self.assertEqual(response.headers['cache-control'], 'no-store')
             self.assertIn("frame-ancestors 'none'", response.headers['content-security-policy'])
             self.assertIn("script-src 'self';", response.headers['content-security-policy'])
+            self.assertIn("manifest-src 'self';", response.headers['content-security-policy'])
             self.assertEqual(response.headers['x-content-type-options'], 'nosniff')
             self.assertEqual(response.headers['referrer-policy'], 'no-referrer')
             self.assertIn('camera=()', response.headers['permissions-policy'])

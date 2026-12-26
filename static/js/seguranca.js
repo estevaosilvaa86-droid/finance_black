@@ -201,7 +201,7 @@ async function submitRelogin(form) {
 export function leaveApp(text) {
   closeModal();
   resetState();
-  $('privacy').textContent = 'Ocultar valores';
+  $('privacy').querySelector('span').textContent = 'Ocultar valores';
   $('privacy').setAttribute('aria-pressed', 'false');
   document.body.classList.remove('private');
   $('content').replaceChildren();
@@ -368,6 +368,10 @@ export function bindSecurity(enterApp) {
     $('toggle-password').setAttribute('aria-label', show ? 'Ocultar senha' : 'Mostrar senha');
     $('toggle-password').setAttribute('aria-pressed', String(show));
   });
+  for (const type of ['keydown', 'keyup']) {
+    $('auth-password').addEventListener(type, e => $('caps-hint').hidden = !e.getModifierState?.('CapsLock'));
+  }
+  $('auth-password').addEventListener('blur', () => $('caps-hint').hidden = true);
   $('modal').addEventListener('click', e => {
     const button = e.target.closest('[data-security]');
     if (!button) return;

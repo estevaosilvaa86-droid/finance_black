@@ -8,20 +8,23 @@ export const modules = {
   'Movimentações': ['Descrição', 'Tipo', 'Categoria', 'Data', 'Valor'],
   'Cartões': ['Cartão', 'Descrição', 'Vencimento', 'Valor', 'Status'],
   'Contas fixas': ['Descrição', 'Vencimento', 'Valor', 'Recorrente', 'Status'],
-  'Dívidas': ['Credor', 'Vencimento', 'Valor', 'Status'],
+  'Dívidas': ['Credor', 'Vencimento', 'Valor', 'Juros ao mês', 'Status'],
   'Metas': ['Objetivo', 'Valor alvo', 'Valor guardado', 'Prazo'],
   'Investimentos': ['Ativo', 'Valor aplicado', 'Valor atual'],
-  'Orçamentos': ['Categoria', 'Valor limite'],
-  'Resumo anual': null
+  'Orçamentos': ['Categoria', 'Valor limite', 'Grupo'],
+  'Resumo anual': null,
+  'Calendário': null,
+  'Plano do mês': null,
+  'Quitar dívidas': null
 };
 export const sections = {
-  'Painel': ['Visão geral', 'Resumo anual'],
+  'Painel': ['Visão geral', 'Calendário', 'Resumo anual'],
   'Operações': ['Salário', 'Movimentações', 'Cartões', 'Contas fixas', 'Dívidas'],
-  'Planejamento': ['Metas', 'Orçamentos', 'Investimentos']
+  'Planejamento': ['Plano do mês', 'Orçamentos', 'Metas', 'Quitar dívidas', 'Investimentos']
 };
-export const shortcuts = {'Visão geral': 'Início', 'Movimentações': 'Lançamentos', 'Contas fixas': 'Contas', 'Metas': 'Metas'};
+export const shortcuts = {'Visão geral': 'Início', 'Movimentações': 'Lançamentos', 'Calendário': 'Calendário'};
 export const payable = ['Contas fixas', 'Dívidas', 'Cartões'];
-export const OPTIONAL_INPUTS = ['Prazo'];
+export const OPTIONAL_INPUTS = ['Prazo', 'Juros ao mês', 'Grupo'];
 export const DEFAULT_CATEGORIES = ['Alimentação', 'Moradia', 'Transporte', 'Saúde', 'Educação', 'Lazer', 'Compras',
   'Assinaturas', 'Serviços', 'Transferências', 'Salário', 'Outros'];
 
@@ -37,13 +40,16 @@ export const state = {
   searchTerm: '',
   recordFilter: '',
   recordPeriod: 'month', // 'month' (mês selecionado) ou 'all'
+  calendarDay: '', // dia escolhido no calendário; vazio = mês todo
+  debtPayment: '', // pagamento mensal simulado em "Quitar dívidas"
   lastView: null
 };
 
 export function resetState() {
   Object.assign(state, {
     db: {}, saved: {json: '{}', version: undefined}, email: '', page: 'Visão geral', hidden: false,
-    editingIndex: null, searchTerm: '', recordFilter: '', recordPeriod: 'month', lastView: null
+    editingIndex: null, searchTerm: '', recordFilter: '', recordPeriod: 'month',
+    calendarDay: '', debtPayment: '', lastView: null
   });
 }
 

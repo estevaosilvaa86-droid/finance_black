@@ -12,6 +12,7 @@ Painel de finanças pessoais com login, 2FA e dados separados por conta. O mesmo
 - Rodar: `python -m uvicorn main:app --reload`
 - Testes da API: `python -m unittest tests.test_security tests.test_validation`
 - Teste no navegador (usa o Edge, cerca de 1 minuto): `python tests/browser_security.py`
+- Só uma parte dele: acrescente `financas`, `planejamento`, `recuperacao` ou `conta`. As partes podem rodar ao mesmo tempo
 - Backup no PostgreSQL: `python tests/postgres_backup_check.py`, com `PYTHONPATH=.` e `PG_BIN_DIR` apontando para a pasta `bin` do PostgreSQL
 - Busca por segredos: `python -m scripts.audit_secrets`
 - Sintaxe: `python -m compileall -q main.py create_account.py app scripts tests` e `node --check` nos arquivos de `static/js/`
@@ -25,6 +26,7 @@ Painel de finanças pessoais com login, 2FA e dados separados por conta. O mesmo
 - Comente só o porquê do que não é óbvio.
 - Todo texto vindo dos dados passa por `esc()` antes de entrar em `innerHTML`.
 - Some dinheiro em centavos inteiros (`cents`, `sumReais`).
+- Conta ou regra de planejamento fica em `static/js/planejamento.js`, sem DOM. O HTML dos painéis fica em `static/js/paineis.js`.
 - Um campo novo de lançamento entra em `app/validation.py` e em `static/js/estado.js`.
 - Todo valor em dinheiro na tela precisa sumir com "Ocultar valores" (classe `amount` ou regra `.private` no CSS).
 - Mudança de comportamento vem com teste. Não adicione dependência sem perguntar.

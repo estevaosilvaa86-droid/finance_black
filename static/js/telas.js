@@ -1,26 +1,47 @@
 // Telas da área logada: navegação, painel inicial, registros de cada seção,
 // resumo anual e os eventos de clique e formulário dessas telas.
 import {save} from './api.js';
-import {balanceChart, breakdown, countUp, flowChart} from './graficos.js';
+import {countUp} from './graficos.js';
 import {importStatement} from './importacao.js';
 import {
-  OPTIONAL_INPUTS, balanceAt, canonicalCategory, categoryList, ledger, modules, openBills, payable,
+  OPTIONAL_INPUTS, canonicalCategory, categoryList, ledger, modules, payable,
   rows, salaryMonth, sections, shortcuts, splitInstallments, state, status, totals,
 } from './estado.js';
 import {askConfirm, closeModal, reducedMotion, replay, showModal, toast} from './interface.js';
+import {openDeposit} from './lancar.js';
 import {
-  $, addMonths, cents, dateBR, daysUntil, download, esc, fold, icon, money, monthEnd, percent, plural,
+  budgetPanel, calendarPage, dashboard, debtPage, dismissGuide, goalProgress, metric, planPage, portfolioCards,
+  reserveSuggestion, reserveTarget,
+} from './paineis.js';
+import {GROUPS, groupOf, suggestedBudgets} from './planejamento.js';
+import {
+  $, MAX_AMOUNT, addMonths, avatar, cents, dateBR, download, esc, fold, icon, money, percent, plural,
   shiftMonth, sumReais, today,
 } from './util.js';
 
-const MAX_AMOUNT = 100000000000; // o mesmo teto que o servidor aceita
+const compactScreen = matchMedia('(max-width: 920px)'); // o mesmo corte do CSS
 
-function metric(label, value, color, note = '', iconKey = color) {
-  return `<div class="metric"><small>${icon(iconKey)}${label}</small><strong class="${color}" data-value="${Number(value) || 0}">${money(value)}</strong>${note}</div>`;
-}
+// O que cada página faz, logo abaixo do título.
+const ABOUT = {
+  'Visão geral': 'Quanto você tem, quanto pode gastar e o que precisa de atenção.',
+  'Calendário': 'O que entra e o que vence em cada dia, com o saldo previsto.',
+  'Resumo anual': 'Receitas, despesas e resultado de cada mês do ano.',
+  'Salário': 'Sua renda fixa. Entra nas receitas e no saldo.',
+  'Movimentações': 'Tudo que entrou e saiu fora do salário e das contas.',
+  'Cartões': 'Faturas e compras parceladas.',
+  'Contas fixas': 'Aluguel, luz, internet e o que mais vence todo mês.',
+  'Dívidas': 'Empréstimos, financiamentos e valores em atraso.',
+  'Plano do mês': 'Quanto dá para gastar, para onde vai a renda e onde cortar.',
+  'Orçamentos': 'Um limite de gasto por categoria, com aviso a partir de 80%.',
+  'Metas': 'Objetivos com valor, prazo e quanto guardar por mês.',
+  'Quitar dívidas': 'Descubra a ordem de pagamento que sai mais barata e quando termina.',
+  'Investimentos': 'Quanto você aplicou e quanto vale hoje.',
+};
 
-function stat(label, value, note, tone = '') {
-  return `<div class="stat"><small>${label}</small><strong class="amount ${tone}">${value}</strong><span>${note}</span></div>`;
+function focusEntry() {
+  if (!$('entry')) return;
+  $('entry-box').open = true;
+  $('entry').elements[0].focus();
 }
 
 function playEntrance() {
@@ -117,172 +138,6 @@ function exportYear() {
   toast(`${entries.length} ${plural(entries.length, 'lançamento exportado', 'lançamentos exportados')}.`, 'success');
 }
 
-// ---- Painéis do início --------------------------------------------------------
-
-function portfolioCards() {
-  const list = rows('Investimentos');
-  if (!list.length) return '';
-  const applied = sumReais(list, x => x['Valor aplicado']), current = sumReais(list, x => x['Valor atual']);
-  const gain = (cents(current) - cents(applied)) / 100;
-  const note = applied > 0 ? `<small class="amount">${percent(gain / applied, 2)} sobre o valor aplicado</small>` : '';
-  return `<div class="cards">
-    ${metric('Total aplicado', applied, 'accent', '', 'Salário')}
-    ${metric('Valor atual', current, 'Investimentos', '', 'Investimentos')}
-    ${metric('Rendimento', gain, gain >= 0 ? 'green' : 'red', note)}
-  </div>`;
-}
-
-function budgetPanel(month, compact) {
-  const budgets = rows('Orçamentos');
-  if (!budgets.length) {
-    return compact ? `<section class="panel budgets"><h3>${icon('Orçamentos')} Orçamento do mês</h3><p class="muted">Defina limites de gasto por categoria e acompanhe aqui quanto ainda pode gastar.</p><button data-go="Orçamentos">Criar orçamento</button></section>` : '';
-  }
-  const spent = Object.create(null);
-  for (const x of ledger()) {
-    if (x.Tipo === 'Despesa' && x.Data.startsWith(month)) spent[fold(x.Categoria)] = (spent[fold(x.Categoria)] || 0) + cents(x.Valor);
-  }
-  const items = budgets.map(b => {
-    const used = (spent[fold(b.Categoria)] || 0) / 100, limit = Number(b['Valor limite']);
-    const pct = limit > 0 ? Math.floor(used / limit * 100) : 0; // para baixo: 99,6% não vira 100%
-    const level = pct > 100 ? 'over' : pct >= 80 ? 'warn' : '';
-    const note = used > limit ? `Excedido em ${money(used - limit)}` : `Restam ${money(limit - used)}`;
-    return `<div class="category budget ${level}"><div>${esc(b.Categoria)} <strong>${pct}%</strong></div>
-      <div class="track"><div class="fill ${level}" style="width:${Math.min(100, pct)}%"></div></div>
-      <small class="amount">${money(used)} de ${money(limit)} · ${note}</small></div>`;
-  }).join('');
-  return compact
-    ? `<section class="panel budgets"><h3>${icon('Orçamentos')} Orçamento do mês</h3>${items}<button data-go="Orçamentos">Gerenciar orçamentos</button></section>`
-    : `<section class="panel budgets"><h3>Uso no mês selecionado</h3><div class="goal-list">${items}</div></section>`;
-}
-
-// Indicadores que um planejador financeiro olharia primeiro.
-function healthPanel(month, entries, income, expense) {
-  const balance = balanceAt(entries, month);
-  const bills = openBills();
-  const dueThisMonth = sumReais(bills.filter(x => String(x.Vencimento ?? '') <= monthEnd(month)), x => x.Valor);
-  const projected = (cents(balance) - cents(dueThisMonth)) / 100;
-  const result = (cents(income) - cents(expense)) / 100;
-  const savings = income > 0 ? result / income : null;
-  const invested = sumReais(rows('Investimentos'), x => x['Valor atual']);
-  const liabilities = sumReais(bills, x => x.Valor);
-  const netWorth = (cents(balance) + cents(invested) - cents(liabilities)) / 100;
-  const pastExpenses = [1, 2, 3].map(n => totals(shiftMonth(month, -n))[1]).filter(v => v > 0);
-  const avgExpense = pastExpenses.length ? pastExpenses.reduce((a, b) => a + b, 0) / pastExpenses.length : 0;
-  const reserve = avgExpense > 0 ? Math.max(0, balance + invested) / avgExpense : null;
-  const reserveTone = reserve === null ? '' : reserve >= 6 ? 'green' : reserve >= 3 ? 'pending' : 'red';
-  return `<section class="panel health" aria-labelledby="health-title">
-    <h3 id="health-title">${icon('Investimentos')} Saúde financeira</h3>
-    <div class="stats">
-      ${stat('Saldo previsto no fim do mês', money(projected), dueThisMonth ? `Saldo atual menos ${money(dueThisMonth)} a pagar até ${dateBR(monthEnd(month))}` : 'Nenhuma conta pendente até o fim do mês', projected >= 0 ? 'green' : 'red')}
-      ${stat('Taxa de poupança', savings === null ? '—' : percent(savings), savings === null ? 'Sem receitas neste mês' : `Resultado de ${money(result)}. O ideal é guardar 20% ou mais`, savings === null ? '' : savings >= .2 ? 'green' : savings >= 0 ? 'pending' : 'red')}
-      ${stat('Patrimônio líquido', money(netWorth), `Saldo + ${money(invested)} investidos − ${money(liabilities)} em aberto`, netWorth >= 0 ? 'accent' : 'red')}
-      ${stat('Reserva de emergência', reserve === null ? '—' : `${reserve.toLocaleString('pt-BR', {maximumFractionDigits: 1})} meses`, reserve === null ? 'Precisa de despesas nos 3 meses anteriores' : `Cobre o gasto médio de ${money(avgExpense)}/mês. O ideal é 6 meses`, reserveTone)}
-    </div>
-  </section>`;
-}
-
-function deadlinesPanel(day) {
-  const bills = openBills().sort((a, b) => String(a.Vencimento ?? '').localeCompare(String(b.Vencimento ?? '')));
-  const overdue = bills.filter(x => x.Vencimento < day);
-  const when = x => {
-    const days = daysUntil(x.Vencimento, day);
-    if (days < 0) return `Atrasado há ${-days} ${plural(-days, 'dia', 'dias')}`;
-    return days === 0 ? 'Vence hoje' : days === 1 ? 'Vence amanhã' : `Vence em ${days} dias`;
-  };
-  return `<section class="panel deadlines">
-    <h3>${icon('Contas fixas')} Próximos vencimentos</h3>
-    ${overdue.length ? `<p class="alert">${overdue.length} ${plural(overdue.length, 'conta', 'contas')} em atraso, somando <b class="amount">${money(sumReais(overdue, x => x.Valor))}</b>.</p>` : ''}
-    ${bills.slice(0, 5).map(x => `<button class="item" data-details="${x._index}" data-module="${esc(x._module)}">
-      <span>${esc(x.n)}<small class="${x.Vencimento < day ? 'red' : x.Vencimento === day ? 'pending' : ''}">${dateBR(x.Vencimento)} · ${when(x)}</small></span>
-      <strong class="amount">${money(x.Valor)}</strong></button>`).join('') || '<p class="muted">Nenhuma conta ou dívida pendente.</p>'}
-    <button data-go="Contas fixas">Ver contas</button>
-  </section>`;
-}
-
-function recentTable(entries) {
-  if (!entries.length) return '<p class="muted">Nenhuma movimentação neste mês. Use "Novo lançamento" para registrar a primeira.</p>';
-  return `<div class="scroll"><table class="recent">
-    <thead><tr><th>Descrição</th><th>Categoria</th><th>Data</th><th>Valor</th></tr></thead>
-    <tbody>${entries.map(x => {
-      const income = x.Tipo === 'Receita';
-      const details = payable.includes(x._module);
-      return `<tr ${details ? `class="clickable" data-open-mod="${esc(x._module)}" data-open-idx="${x._index}"` : ''}>
-        <td>${details ? `<button class="link" data-details="${x._index}" data-module="${esc(x._module)}">${esc(x.Descrição)}</button>` : esc(x.Descrição)}</td>
-        <td>${esc(x.Categoria)}</td><td>${esc(x.Data.split('-').reverse().join('/'))}</td>
-        <td class="${income ? 'green' : 'red'}">${income ? '+' : '−'} ${money(x.Valor)}</td>
-      </tr>`;
-    }).join('')}</tbody></table></div>`;
-}
-
-// Com prazo, mostra quanto guardar por mês para chegar lá.
-function goalPace(goal, remaining) {
-  if (!goal.Prazo || remaining <= 0) return '';
-  const day = today();
-  if (goal.Prazo < day) return ` · <span class="red">Prazo encerrado em ${dateBR(goal.Prazo)}</span>`;
-  const [y1, m1] = day.split('-').map(Number), [y2, m2] = goal.Prazo.split('-').map(Number);
-  const monthsLeft = Math.max(1, (y2 - y1) * 12 + (m2 - m1));
-  return ` · Guarde ${money(Math.ceil(remaining * 100 / monthsLeft) / 100)}/mês até ${dateBR(goal.Prazo)}`;
-}
-
-function goalProgress(goal) {
-  const saved = Number(goal['Valor guardado']), target = Number(goal['Valor alvo']);
-  const pct = target > 0 ? Math.floor(saved / target * 100) : 0;
-  const missing = (cents(target) - cents(saved)) / 100;
-  const remaining = target <= 0 ? 'Defina um valor alvo' : saved >= target ? 'Meta atingida' : 'Faltam ' + money(missing);
-  return `<div class="category"><div>${esc(goal.Objetivo)} <strong>${pct}%</strong></div>
-    <div class="track"><div class="fill ${pct >= 100 ? 'done' : ''}" style="width:${Math.min(100, pct)}%"></div></div>
-    <small class="amount">${money(saved)} de ${money(target)} · ${remaining}${goalPace(goal, missing)}</small></div>`;
-}
-
-function dashboard() {
-  const m = $('month').value,
-    [r, d] = totals(m),
-    all = ledger(),
-    balance = balanceAt(all, m),
-    year = m.slice(0, 4),
-    months = Array.from({length: 12}, (_, i) => totals(year + '-' + String(i + 1).padStart(2, '0'))),
-    cats = Object.create(null);
-  all.filter(x => x.Tipo === 'Despesa' && x.Data.startsWith(m)).forEach(x => cats[x.Categoria] = (cats[x.Categoria] || 0) + cents(x.Valor));
-  for (const key in cats) cats[key] /= 100;
-  const recent = all.filter(x => x.Data.startsWith(m)).sort((a, b) => b.Data.localeCompare(a.Data)).slice(0, 5);
-  const previous = shiftMonth(m, -1);
-  const [pr, pd] = totals(previous);
-  // Para despesas, subir é ruim: a cor da variação segue o efeito no bolso.
-  function change(value, before, upIsGood = true) {
-    const delta = value - before;
-    const difference = before > 0
-      ? (delta / before).toLocaleString('pt-BR', {style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero'})
-      : (delta > 0 ? '+' : '') + money(delta);
-    const tone = !delta ? '' : (delta > 0) === upIsGood ? 'good' : 'bad';
-    return `<small class="amount delta ${tone}">${delta > 0 ? '▲ ' : delta < 0 ? '▼ ' : ''}${difference} vs. mês anterior</small>`;
-  }
-  const saved = sumReais(rows('Metas'), x => x['Valor guardado']);
-  return `<div class="cards overview">
-    ${metric('Saldo disponível', balance, 'accent', change(balance, balanceAt(all, previous)))}
-    ${metric('Receitas do mês', r, 'green', change(r, pr))}
-    ${metric('Despesas do mês', d, 'red', change(d, pd, false))}
-  </div>
-  ${healthPanel(m, all, r, d)}
-  <div class="dashgrid even">
-    ${deadlinesPanel(today())}
-    ${budgetPanel(m, true)}
-  </div>
-  <div class="dashgrid">
-    <div class="panel"><h3>Saldo nos últimos 6 meses</h3>${balanceChart(all, m)}</div>
-    <div class="panel"><h3>Despesas por categoria</h3>${breakdown(cats, d)}</div>
-  </div>
-  <section class="panel">
-    <h3>Últimos lançamentos</h3>${recentTable(recent)}
-    <button data-go="Movimentações">Ver movimentações</button>
-  </section>
-  <section class="panel goals"><h3>Metas financeiras${saved ? ` <span class="amount">${money(saved)} guardados</span>` : ''}</h3>
-    ${rows('Metas').map(goalProgress).join('') || '<p class="muted">Comece cadastrando uma meta.</p>'}
-    <button data-go="Metas">Gerenciar metas</button>
-  </section>
-  <div class="panel"><h3>Fluxo financeiro · ${year}</h3><div class="legend"><span class="green">● Receitas</span> <span class="red">● Despesas</span></div>${flowChart(months)}</div>
-`;
-}
-
 // ---- Registros de cada seção ------------------------------------------------
 
 const dateField = fields => fields.find(field => field === 'Data' || field === 'Vencimento');
@@ -320,16 +175,22 @@ function valueCell(field, record) {
   }
   if (field.includes('Valor')) return `<td>${money(record[field])}</td>`;
   if (['Data', 'Vencimento', 'Prazo'].includes(field)) return `<td>${record[field] ? dateBR(record[field]) : '—'}</td>`;
+  if (field === 'Juros ao mês') return `<td>${record[field] ? `${Number(record[field]).toLocaleString('pt-BR')}%` : '—'}</td>`;
+  if (field === 'Grupo') return `<td>${record.Grupo || groupOf(record.Categoria)}</td>`;
+  if (field === 'Descrição' && state.page === 'Movimentações') {
+    return `<td><span class="with-avatar">${avatar(record.Categoria, record.Tipo === 'Receita')}<span>${esc(record.Descrição)}</span></span></td>`;
+  }
   return `<td>${esc(record[field])}</td>`;
 }
 
 // Campo do formulário de registro, com as mesmas regras que o servidor confere.
 function inputFor(field, value) {
-  const choices = field === 'Tipo' ? ['Receita', 'Despesa'] : field === 'Status' ? ['Pendente', 'Pago'] : field === 'Recorrente' ? ['Não', 'Sim'] : null;
+  const choices = field === 'Tipo' ? ['Receita', 'Despesa'] : field === 'Status' ? ['Pendente', 'Pago'] : field === 'Recorrente' ? ['Não', 'Sim'] : field === 'Grupo' ? Object.keys(GROUPS) : null;
   if (choices) {
-    return `<label>${field}<select name="${field}">${choices.map(choice => `<option ${choice === value ? 'selected' : ''}>${choice}</option>`).join('')}</select></label>`;
+    return `<label>${field}<select name="${field}">${field === 'Grupo' ? '<option value="">Automático</option>' : ''}${choices.map(choice => `<option ${choice === value ? 'selected' : ''}>${choice}</option>`).join('')}</select></label>`;
   }
   const attributes = field.includes('Valor') ? `type="number" min="0" max="${MAX_AMOUNT}" step="0.01" inputmode="decimal"` :
+    field === 'Juros ao mês' ? 'type="number" min="0" max="100" step="0.01" inputmode="decimal" placeholder="%"' :
     ['Data', 'Vencimento', 'Prazo'].includes(field) ? 'type="date" max="9999-12-31"' :
       'type="text" maxlength="500" pattern=".*\\S.*" title="Preencha com texto, não só espaços."';
   const list = field === 'Categoria' ? ' list="category-options" autocomplete="off"' : '';
@@ -383,15 +244,16 @@ function renderRecords(fields, hint) {
     </tr>`;
   });
 
-  return `<div class="panel entry-panel">
-    <h3>${entry ? 'Editar registro' : 'Novo registro'}</h3>
+  const open = entry || !entries.length || !compactScreen.matches;
+  return `<details class="panel entry-panel" id="entry-box" ${open ? 'open' : ''}>
+    <summary><h3>${entry ? 'Editar registro' : 'Novo registro'}</h3></summary>
     <form id="entry">
       ${inputs.join('')}
       <button>${entry ? 'Salvar alterações' : 'Adicionar'}</button>
       ${entry ? '<button type="button" class="button-secondary" id="cancel-edit">Cancelar</button>' : ''}
     </form>
     ${hint ? `<p class="muted">${hint}</p>` : ''}
-  </div>
+  </details>
   <div class="panel">
     <h3>Registros</h3>
     <div class="record-filters">
@@ -473,9 +335,10 @@ function sectionPage(page) {
   if (page === 'Orçamentos' && rows(page).length) html = budgetPanel(m, false) + html;
   if (page === 'Investimentos') html = portfolioCards() + html;
   if (page === 'Movimentações') html = `<section class="panel import-bar"><div><h3>Importar extrato bancário</h3><p class="muted">Arquivo OFX ou CSV do seu banco. O arquivo é lido só neste navegador e lançamentos repetidos são ignorados.</p></div><button type="button" id="import-statement">Escolher arquivo</button><input type="file" id="statement-file" accept=".ofx,.csv,.txt" hidden></section>` + html;
+  if (page === 'Metas') html = reserveSuggestion(m) + html;
   if (page === 'Metas' && rows(page).length) {
     html = `<section class="goal-list">${rows(page).map((goal, i) =>
-      `<div class="panel">${goalProgress(goal)}<button data-edit="${i}">Atualizar meta</button></div>`).join('')}</section>` + html;
+      `<div class="panel">${goalProgress(goal)}<button class="primary" data-deposit="${i}">Guardar</button> <button data-edit="${i}">Atualizar meta</button></div>`).join('')}</section>` + html;
   }
   return html;
 }
@@ -502,24 +365,33 @@ function submitEntry(form) {
   state.editingIndex = null;
   save();
   render();
-  $('entry').elements[0].focus();
+  if ($('entry-box').open) $('entry').elements[0].focus();
 }
+
+// Páginas montadas em paineis.js ou aqui; as demais são listas de registros.
+const PAGES = {
+  'Visão geral': dashboard, 'Resumo anual': annual, 'Calendário': calendarPage, 'Plano do mês': planPage, 'Quitar dívidas': debtPage,
+};
+
+// Posição de cada atalho na barra do celular; o botão de novo lançamento fica no meio.
+const NAV_ORDER = Object.fromEntries(Object.keys(shortcuts).map((item, i) => [item, i < 2 ? i + 1 : i + 2]));
 
 export function render() {
   const page = state.page;
   document.title = 'Finance DevCore - ' + page;
-  $('new-entry').hidden = page !== 'Visão geral';
   $('title').textContent = page;
   $('crumb').textContent = Object.keys(sections).find(section => sections[section].includes(page)) || 'Painel';
+  $('about').textContent = ABOUT[page];
   $('nav').innerHTML = Object.entries(sections).map(([section, pages]) => `<div class="nav-group">
     <span class="nav-section">${section}</span>
-    ${pages.map(item => `<button type="button" class="${shortcuts[item] ? 'quick' : 'extra'} ${item === page ? 'active' : ''}" data-page="${item}"${item === page ? ' aria-current="page"' : ''}>
+    ${pages.map(item => `<button type="button" class="${shortcuts[item] ? 'quick' : 'extra'} ${item === page ? 'active' : ''}" style="--o:${NAV_ORDER[item] ?? 0}" data-page="${item}"${item === page ? ' aria-current="page"' : ''}>
       ${icon(item)}<span>${item}</span><b>${shortcuts[item] || item}</b>
     </button>`).join('')}
   </div>`).join('');
   $('nav').classList.remove('expanded');
-  $('nav').insertAdjacentHTML('beforeend', `<button id="more" aria-expanded="false" class="${shortcuts[page] ? '' : 'active'}">${icon('Mais')}Mais</button>`);
-  const html = page === 'Visão geral' ? dashboard() : page === 'Resumo anual' ? annual() : sectionPage(page);
+  $('nav').insertAdjacentHTML('beforeend', `<button type="button" id="quick-add" data-quick="Despesa" aria-label="Novo lançamento">${icon('Novo')}</button>
+    <button type="button" id="more" aria-expanded="false" class="${shortcuts[page] ? '' : 'active'}">${icon('Mais')}Mais</button>`);
+  const html = PAGES[page] ? PAGES[page]() : sectionPage(page);
   const view = page + '|' + $('month').value;
   const entering = view !== state.lastView;
   state.lastView = view;
@@ -560,7 +432,7 @@ export function render() {
 
 export function navigate(nextPage) {
   if (nextPage !== state.page) {
-    Object.assign(state, {editingIndex: null, searchTerm: '', recordFilter: '', recordPeriod: 'month', page: nextPage});
+    Object.assign(state, {editingIndex: null, searchTerm: '', recordFilter: '', recordPeriod: 'month', calendarDay: '', page: nextPage});
   }
   render();
 }
@@ -585,6 +457,37 @@ function deleteRecord(deletedIndex) {
   });
 }
 
+// Escolher de novo o mesmo dia volta para a agenda do mês todo.
+function selectDay(day) {
+  const previous = state.calendarDay;
+  state.calendarDay = day === previous ? '' : day;
+  render();
+  $('content').querySelector(`[data-day="${day || previous}"]`)?.focus({preventScroll: true});
+}
+
+function applyBudgets() {
+  const list = suggestedBudgets($('month').value);
+  if (!list.length) return;
+  state.db.Orçamentos = [...rows('Orçamentos'), ...list.map(x => ({Categoria: x.name, 'Valor limite': x.limit.toFixed(2)}))];
+  save();
+  render();
+  toast(`${list.length} ${plural(list.length, 'limite criado', 'limites criados')}. Ajuste os valores em Orçamentos.`, 'success');
+}
+
+function createReserve() {
+  const target = Math.min(reserveTarget($('month').value), MAX_AMOUNT);
+  state.db.Metas = [...rows('Metas'), {Objetivo: 'Reserva de emergência', 'Valor alvo': target.toFixed(2), 'Valor guardado': '0'}];
+  save();
+  render();
+  toast('Meta criada. Use "Guardar" sempre que separar dinheiro para ela.', 'success');
+}
+
+function hideGuide() {
+  if (!dismissGuide()) return toast('Este navegador não permite guardar a preferência.', 'error');
+  render();
+  $('title').focus({preventScroll: true});
+}
+
 export function bindScreens() {
   $('nav').addEventListener('click', e => {
     if (e.target.closest('#more')) {
@@ -600,11 +503,16 @@ export function bindScreens() {
     }
   });
   $('content').addEventListener('click', e => {
-    if (e.target.closest('[data-go]')) {
-      navigate(e.target.closest('[data-go]').dataset.go);
-      $('entry')?.elements[0].focus();
+    const link = e.target.closest('[data-go]');
+    if (link) {
+      navigate(link.dataset.go);
+      window.scrollTo(0, 0);
+      if (link.dataset.new !== undefined) focusEntry();
+      else $('title').focus({preventScroll: true});
       return;
     }
+    const day = e.target.closest('[data-day]');
+    if (day) return selectDay(day.dataset.day);
     const detail = e.target.closest('[data-details]');
     if (detail) {
       openModal(detail.dataset.module || state.page, Number(detail.dataset.details));
@@ -614,12 +522,16 @@ export function bindScreens() {
     if (e.target.dataset.edit !== undefined) {
       state.editingIndex = Number(e.target.dataset.edit);
       render();
-      $('entry').elements[0].focus();
+      focusEntry();
       return;
     }
     if (e.target.dataset.delete !== undefined) return deleteRecord(Number(e.target.dataset.delete));
     if (e.target.id === 'import-statement') return $('statement-file').click();
     if (e.target.id === 'export-year') return exportYear();
+    if (e.target.dataset.deposit !== undefined) return openDeposit(Number(e.target.dataset.deposit));
+    if (e.target.id === 'apply-budgets') return applyBudgets();
+    if (e.target.id === 'create-reserve') return createReserve();
+    if (e.target.id === 'dismiss-guide') return hideGuide();
     if (!e.target.closest('button,select,input,a')) {
       const row = e.target.closest('[data-open-mod]');
       if (row) openModal(row.dataset.openMod, Number(row.dataset.openIdx));
@@ -634,8 +546,23 @@ export function bindScreens() {
     }
     if (e.target.dataset.status !== undefined) setStatus(state.page, Number(e.target.dataset.status), e.target.value);
   });
+  $('content').addEventListener('submit', e => {
+    if (e.target.id !== 'debt-form') return;
+    e.preventDefault();
+    state.debtPayment = e.target.elements.payment.value;
+    render();
+    $('debt-form').elements.payment.focus();
+  });
+  for (const [id, step] of [['previous-month', -1], ['next-month', 1]]) {
+    $(id).addEventListener('click', () => {
+      $('month').value = shiftMonth($('month').value, step);
+      state.calendarDay = '';
+      render();
+    });
+  }
   $('month').addEventListener('change', () => {
     $('month').value ||= today().slice(0, 7); // o botão "Limpar" do calendário deixa o campo vazio
+    state.calendarDay = '';
     render();
   });
   $('modal').addEventListener('click', e => {
@@ -654,13 +581,9 @@ export function bindScreens() {
     if (e.key === 'Escape' && $('nav').classList.contains('expanded')) $('more').click();
     if (e.key === 'Escape' && !$('modal').hidden) closeModal();
   });
-  $('new-entry').addEventListener('click', () => {
-    navigate('Movimentações');
-    $('entry').elements[0].focus();
-  });
   $('privacy').addEventListener('click', () => {
     state.hidden = !state.hidden;
-    $('privacy').textContent = state.hidden ? 'Mostrar valores' : 'Ocultar valores';
+    $('privacy').querySelector('span').textContent = state.hidden ? 'Mostrar valores' : 'Ocultar valores';
     $('privacy').setAttribute('aria-pressed', String(state.hidden));
     render();
   });

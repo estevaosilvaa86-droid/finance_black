@@ -20,6 +20,11 @@ class ValidationTests(unittest.TestCase):
             'Descrição': 'Café', 'Tipo': 'Despesa', 'Categoria': 'Compras',
             'Data': '2026-12-11', 'Valor': 10.5, 'Status': 'Pago',
         }]})
+        validate_dashboard({
+            'Orçamentos': [{'Categoria': 'Lazer', 'Valor limite': '200'},
+                           {'Categoria': 'Cursos', 'Valor limite': '90', 'Grupo': 'Futuro'}],
+            'Dívidas': [{'Credor': 'Banco', 'Vencimento': '2026-12-10', 'Valor': '90', 'Juros ao mês': '6.5'}],
+        })
 
     def test_messages_name_section_record_and_field(self):
         self.rejects({'Metas': [GOAL, dict(GOAL, **{'Valor alvo': '10.001'})]},
@@ -34,6 +39,12 @@ class ValidationTests(unittest.TestCase):
                      'Metas, registro 1, campo Valor alvo: tipo inválido.')
         self.rejects({'Metas': [dict(GOAL, **{'Valor alvo': '-1'})]},
                      'Metas, registro 1, campo Valor alvo: informe um valor entre 0 e 100 bilhões.')
+        self.rejects({'Orçamentos': [{'Categoria': 'X', 'Valor limite': '1', 'Grupo': 'Luxo'}]},
+                     'Orçamentos, registro 1, campo Grupo: use Necessidades ou Desejos ou Futuro.')
+        for rate, message in [('100.01', 'informe uma taxa entre 0 e 100.'), ('NaN', 'informe uma taxa entre 0 e 100.'),
+                              ('1.234', 'use no máximo 2 casas decimais.'), ('', 'informe um número.')]:
+            self.rejects({'Dívidas': [{'Credor': 'B', 'Vencimento': '2026-12-10', 'Valor': '1', 'Juros ao mês': rate}]},
+                         f'Dívidas, registro 1, campo Juros ao mês: {message}')
         self.rejects({'Metas': {}}, 'Metas: formato inválido.')
 
     def test_messages_never_echo_what_was_sent(self):
