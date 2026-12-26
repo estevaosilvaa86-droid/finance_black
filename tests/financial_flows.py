@@ -36,7 +36,9 @@ def check_finances(tab, origin):
     expect(tab.locator('[data-record]')).to_have_count(0)
     page('Visão geral')
     tab.locator('#new-entry').click()
-    expect(tab.locator('#entry input').first).to_be_focused()
+    expect(tab.locator('#quick-form [name="Valor"]')).to_be_focused()
+    tab.keyboard.press('Escape')
+    expect(tab.locator('#modal')).to_be_hidden()
     add('Salário', {'Descrição':'Anterior', 'Data':'2026-11-01', 'Valor':'500'})
     add('Salário', {'Descrição':'Mensal', 'Data':'2026-12-01', 'Valor':'2500'})
     add('Movimentações', {'Descrição':'Mercado', 'Categoria':'Compras', 'Tipo':'Despesa',
@@ -74,12 +76,12 @@ def check_finances(tab, origin):
     assert tab.request.get(origin+'/api/data').json() == stored
     for width in [320, 390, 768, 1024, 1440]:
         tab.set_viewport_size({'width':width, 'height':844})
-        for name in ['Visão geral', *stored, 'Resumo anual']:
+        for name in ['Visão geral', *stored, 'Resumo anual', 'Calendário', 'Plano do mês', 'Quitar dívidas']:
             page(name)
             assert tab.evaluate('document.documentElement.scrollWidth <= innerWidth'), (name, width)
     check_interface(tab)
     check_finance_features(tab)
-    print('Finanças: sete seções, totais, status, privacidade, recarga, 45 layouts, '
+    print('Finanças: sete seções, totais, status, privacidade, recarga, 60 layouts, '
           'confirmação e foco do modal passaram.')
 
 

@@ -12,18 +12,20 @@ FIELDS = {
     'Movimentações': {'Descrição', 'Tipo', 'Categoria', 'Data', 'Valor', 'Status'},
     'Cartões': {'Cartão', 'Descrição', 'Vencimento', 'Valor', 'Status', 'Pagamento'},
     'Contas fixas': {'Descrição', 'Vencimento', 'Valor', 'Status', 'Pagamento', 'Recorrente'},
-    'Dívidas': {'Credor', 'Vencimento', 'Valor', 'Status', 'Pagamento'},
+    'Dívidas': {'Credor', 'Vencimento', 'Valor', 'Status', 'Pagamento', 'Juros ao mês'},
     'Metas': {'Objetivo', 'Valor alvo', 'Valor guardado', 'Prazo'},
     'Investimentos': {'Ativo', 'Valor aplicado', 'Valor atual'},
-    'Orçamentos': {'Categoria', 'Valor limite'},
+    'Orçamentos': {'Categoria', 'Valor limite', 'Grupo'},
 }
 # Campos que registros antigos podem não ter.
-OPTIONAL_FIELDS = {'Pagamento', 'Status', 'Recorrente', 'Prazo'}
+OPTIONAL_FIELDS = {'Pagamento', 'Status', 'Recorrente', 'Prazo', 'Juros ao mês', 'Grupo'}
 DATE_FIELDS = {'Data', 'Vencimento', 'Pagamento', 'Prazo'}
-CHOICES = {'Status': ('Pago', 'Pendente'), 'Recorrente': ('Sim', 'Não'), 'Tipo': ('Receita', 'Despesa')}
+CHOICES = {'Status': ('Pago', 'Pendente'), 'Recorrente': ('Sim', 'Não'), 'Tipo': ('Receita', 'Despesa'),
+           'Grupo': ('Necessidades', 'Desejos', 'Futuro')}
 MAX_RECORDS = 10000
 MAX_TEXT = 500
 MAX_AMOUNT = Decimal(100_000_000_000)
+MAX_RATE = Decimal(100)  # % ao mês
 CENT = Decimal('0.01')
 
 
@@ -62,14 +64,9 @@ def field_problem(field, value):
     if len(str(value)) > MAX_TEXT:
         return f'use até {MAX_TEXT} caracteres.'
     if field.startswith('Valor'):
-        try:
-            amount = Decimal(str(value))
-        except InvalidOperation:
-            return 'informe um número.'
-        if not amount.is_finite() or amount < 0 or amount > MAX_AMOUNT:
-            return 'informe um valor entre 0 e 100 bilhões.'
-        if amount != amount.quantize(CENT):
-            return 'use no máximo 2 casas decimais.'
+        return number_problem(value, MAX_AMOUNT, 'informe um valor entre 0 e 100 bilhões.')
+    if field == 'Juros ao mês':
+        return number_problem(value, MAX_RATE, 'informe uma taxa entre 0 e 100.')
     if field in DATE_FIELDS:
         try:
             date.fromisoformat(value)
@@ -77,4 +74,16 @@ def field_problem(field, value):
             return 'use uma data no formato AAAA-MM-DD.'
     if field in CHOICES and value not in CHOICES[field]:
         return 'use ' + ' ou '.join(CHOICES[field]) + '.'
+    return None
+
+
+def number_problem(value, maximum, out_of_range):
+    try:
+        number = Decimal(str(value))
+    except InvalidOperation:
+        return 'informe um número.'
+    if not number.is_finite() or number < 0 or number > maximum:
+        return out_of_range
+    if number != number.quantize(CENT):
+        return 'use no máximo 2 casas decimais.'
     return None

@@ -3,6 +3,7 @@
 import {accept, bindApi, fetchData} from './api.js';
 import {state} from './estado.js';
 import {authMessage, bindInterface} from './interface.js';
+import {bindQuickEntry} from './lancar.js';
 import {bindSecurity, loadPublicConfig, showRecovery} from './seguranca.js';
 import {bindScreens, render} from './telas.js';
 import {$, today} from './util.js';
@@ -28,6 +29,7 @@ $('month').value = today().slice(0, 7);
 bindInterface();
 bindApi();
 bindScreens();
+bindQuickEntry();
 bindSecurity(enterApp);
 loadPublicConfig();
 

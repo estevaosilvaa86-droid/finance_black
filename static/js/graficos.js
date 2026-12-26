@@ -29,11 +29,11 @@ export function balanceChart(entries, month) {
   </div>`;
 }
 
-// Anel de despesas por categoria; acima de 6 categorias, as menores viram "Outras".
-export function breakdown(categories, total) {
+// Anel de despesas por categoria, em pares [nome, valor]; acima de 6 categorias, as menores viram "Outras".
+export function breakdown(groups, total) {
   if (!total) return '<p class="muted">Nenhuma despesa neste mês.</p>';
   const colors = ['#a78bfa', '#5fd4ae', '#8ab8ff', '#ff9fb3', '#f2c879', '#7d7891'];
-  const groups = Object.entries(categories).sort((a, b) => b[1] - a[1]);
+  groups = [...groups].sort((a, b) => b[1] - a[1]);
   if (groups.length > 6) groups.push(['Outras categorias', sumReais(groups.splice(5), item => item[1])]);
   let angle = 0;
   const stops = groups.map(([, value], i) => {
@@ -43,6 +43,28 @@ export function breakdown(categories, total) {
   });
   return `<div class="ring amount" style="background:conic-gradient(${stops.join(',')})" aria-hidden="true"></div>` +
     groups.map(([label, value], i) => `<div class="split"><span><i style="background:${colors[i]}"></i>${esc(label)} · ${(value / total).toLocaleString('pt-BR', {style: 'percent', maximumFractionDigits: 1})}</span><strong class="amount">${money(value)}</strong></div>`).join('');
+}
+
+// Saldo ao fim de cada dia do mês. O trecho depois de `day` é previsão, tracejado.
+export function forecastChart(series, day) {
+  const values = series.map(point => point.value);
+  const max = Math.max(0, ...values), min = Math.min(0, ...values), range = max - min || 1;
+  const x = i => 5 + i * 590 / (series.length - 1), y = value => 170 - 160 * (value - min) / range;
+  const path = points => points.map(([i, value]) => `${x(i).toFixed(1)},${y(value).toFixed(1)}`).join(' ');
+  const points = values.map((value, i) => [i, value]);
+  const past = series.filter(point => point.date <= day).length;
+  const label = i => Number(series[i].date.slice(8));
+  const low = values.indexOf(Math.min(...values));
+  return `<div class="trend forecast">
+    <div class="scale amount"><span>Mín. ${money(values[low])}</span><span>Máx. ${money(Math.max(...values))}</span></div>
+    <svg viewBox="0 0 600 180" preserveAspectRatio="none" role="img" aria-label="${state.hidden ? 'Saldo diário (valores ocultos)' : `Saldo diário. Menor valor: ${money(values[low])}, no dia ${label(low)}. Último dia: ${money(values.at(-1))}`}">
+      <path d="M0 ${y(0)}H600" style="stroke:var(--line-strong)" vector-effect="non-scaling-stroke"/>
+      ${past ? `<polyline points="${path(points.slice(0, past))}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>` : ''}
+      ${past < series.length ? `<polyline class="future" points="${path(points.slice(Math.max(0, past - 1)))}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>` : ''}
+      ${points.map(([i, value]) => `<rect x="${(x(i) - 10).toFixed(1)}" y="0" width="20" height="180" fill="transparent"><title>Dia ${label(i)}: ${money(value)}</title></rect>`).join('')}
+    </svg>
+    <div><span>Dia 1</span><span>Dia ${label(Math.floor(series.length / 2))}</span><span>Dia ${series.length}</span></div>
+  </div>`;
 }
 
 const MONTHS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];

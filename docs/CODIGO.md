@@ -55,14 +55,17 @@ O que cada arquivo faz, suas principais funções e com quem ele se comunica. Pa
 | [main.js](../static/js/main.js) | Liga os eventos e decide a primeira tela. É o único que age ao carregar. | `enterApp` | todos |
 | [estado.js](../static/js/estado.js) | Dados da tela e regras sobre os lançamentos, sem mexer na página. | `state`, `ledger`, `totals`, `splitInstallments`, `rebase` | `util` |
 | [api.js](../static/js/api.js) | Carrega e salva em fila. Trata sessão expirada e conflito sem perder o que foi digitado. | `fetchData`, `save`, `openConflict`, `hasUnsaved` | `/api/data`, `estado`, `telas`, `seguranca` |
-| [telas.js](../static/js/telas.js) | Desenha as páginas e trata cliques e formulários. | `render`, `navigate`, `bindScreens` | `estado`, `api`, `graficos`, `importacao` |
-| [graficos.js](../static/js/graficos.js) | Gráficos em SVG e CSS, sem biblioteca. | `balanceChart`, `breakdown`, `flowChart`, `countUp` | `estado` |
+| [telas.js](../static/js/telas.js) | Navegação, listas de registros, resumo anual e todos os cliques e formulários das páginas. | `render`, `navigate`, `bindScreens` | `estado`, `api`, `paineis`, `lancar`, `importacao` |
+| [paineis.js](../static/js/paineis.js) | Monta o HTML da visão geral, do calendário, do plano do mês e da quitação de dívidas. | `dashboard`, `calendarPage`, `planPage`, `debtPage` | `planejamento`, `graficos`, `estado` |
+| [planejamento.js](../static/js/planejamento.js) | Contas que viram decisão, sem mexer na página: quanto gastar, o que vence, limites e dívidas. | `spendingGuide`, `nextActions`, `forecast`, `distribution`, `recurringCosts`, `simulateDebts` | `estado`, `util` |
+| [lancar.js](../static/js/lancar.js) | Janelas de lançamento rápido e de aporte em metas. | `openQuickEntry`, `openDeposit` | `estado`, `api`, `telas` |
+| [graficos.js](../static/js/graficos.js) | Gráficos em SVG e CSS, sem biblioteca. | `balanceChart`, `forecastChart`, `breakdown`, `flowChart`, `countUp` | `estado` |
 | [importacao.js](../static/js/importacao.js) | Lê extratos OFX e CSV e sugere categorias. | `importStatement`, `parseAmount`, `parseDate` | `estado`, `api`, `telas` |
 | [seguranca.js](../static/js/seguranca.js) | Login, cadastro, recuperação, saída, 2FA, exportação e exclusão. | `openRelogin`, `showRecovery`, `leaveApp` | `/api/login`, `/api/mfa/*`, `/api/account` e outras |
 | [interface.js](../static/js/interface.js) | Peças comuns: janela, avisos, confirmação e animações. | `modalCard`, `toast`, `askConfirm`, `showSaveStatus`, `busy` | `util` |
-| [util.js](../static/js/util.js) | Formatação de dinheiro e datas, texto seguro e ícones. | `money`, `esc`, `cents`, `addMonths` | nenhum |
+| [util.js](../static/js/util.js) | Formatação de dinheiro e datas, texto seguro e ícones das páginas e categorias. | `money`, `esc`, `cents`, `addMonths` | nenhum |
 
-A fonte [Manrope](../static/manrope.woff2) fica no projeto, com a [licença dela](../static/manrope-OFL.txt). O ícone é [devcore.svg](../static/devcore.svg).
+A fonte [Manrope](../static/manrope.woff2) fica no projeto, com a [licença dela](../static/manrope-OFL.txt). O ícone é [devcore.svg](../static/devcore.svg). O [manifest.webmanifest](../static/manifest.webmanifest) e os arquivos `icone-*.png` permitem instalar o site como aplicativo no celular.
 
 ## Scripts: `scripts/`
 
@@ -82,8 +85,9 @@ Rode a partir da raiz, com `python -m scripts.<nome>`.
 |---|---|
 | [test_security.py](../tests/test_security.py) | API: login, sessões, limites, 2FA, LGPD, conflito e cabeçalhos. |
 | [test_validation.py](../tests/test_validation.py) | Regras dos lançamentos e mensagens de erro. |
-| [browser_security.py](../tests/browser_security.py) | Uso real no navegador. Chama os dois arquivos abaixo. |
+| [browser_security.py](../tests/browser_security.py) | Uso real no navegador. Chama os três arquivos abaixo, todos ou só a parte escolhida. |
 | [financial_flows.py](../tests/financial_flows.py) | Totais, parcelas, orçamentos, importação e larguras de tela. |
+| [planning_flows.py](../tests/planning_flows.py) | Contas de planejamento, lançamento rápido, calendário, aportes, dívidas e guia inicial. |
 | [recovery_flows.py](../tests/recovery_flows.py) | Conflito, sessão expirada, resposta perdida e limite de 2 MB. |
 | [postgres_backup_check.py](../tests/postgres_backup_check.py) | Backup, restauração e inicialização num PostgreSQL temporário. |
 

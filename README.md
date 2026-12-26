@@ -1,22 +1,30 @@
 # Finance DevCore
 
-Painel de finanças pessoais que reúne saldo, contas, cartões, metas e investimentos em um só lugar. Foi feito com foco em segurança: verificação em duas etapas, sessões que expiram, histórico de ações e dados separados por conta.
+Painel de finanças pessoais que mostra quanto dá para gastar por dia, o que vence e o que precisa de atenção. Reúne saldo, contas, cartões, metas e investimentos em um só lugar. Foi feito com foco em segurança: verificação em duas etapas, sessões que expiram, histórico de ações e dados separados por conta.
 
-![Painel com saldo, saúde financeira e orçamento do mês](docs/finance-painel.png)
+![Painel com saldo, livre para gastar e próximas ações](docs/finance-painel.png)
 
-| Login | Lançamentos | Celular |
+| Login | Calendário | Celular |
 |---|---|---|
-| <img src="docs/finance-login.png" width="360" alt="Tela de login"> | <img src="docs/finance-lancamentos.png" width="360" alt="Lista de lançamentos com filtros"> | <img src="docs/finance-celular.png" width="180" alt="Painel no celular"> |
+| <img src="docs/finance-login.png" width="360" alt="Tela de login"> | <img src="docs/finance-calendario.png" width="360" alt="Calendário com vencimentos e saldo previsto"> | <img src="docs/finance-celular.png" width="180" alt="Painel no celular"> |
 
 > Os valores das imagens são fictícios.
 
 ## Funcionalidades
 
+- **Primeiros passos:** um guia de 5 passos leva a conta nova da primeira renda à primeira meta.
+- **Livre para gastar:** renda menos gastos, contas a vencer e metas, com o valor por dia até o fim do mês.
+- **O que fazer agora:** avisos de contas em atraso, limites estourados e risco de saldo negativo, cada um com a ação ao lado.
+- **Calendário:** entradas e vencimentos por dia, com o saldo previsto até o fim do mês.
+- **Plano do mês:** divisão 50/30/20, limites sugeridos pela sua média e custos que se repetem.
+- **Quitar dívidas:** compara as estratégias avalanche e bola de neve, com juros e data do último pagamento.
+- **Lançamento rápido:** registra um gasto em poucos toques, a partir de qualquer página.
 - **Visão geral:** saldo, receitas e despesas do mês, evolução em 6 meses e gastos por categoria.
 - **Saúde financeira:** saldo previsto, taxa de poupança, patrimônio líquido e duração da reserva de emergência.
 - **Lançamentos:** salário, movimentações, cartões com parcelas, contas fixas recorrentes e dívidas, com busca e filtros.
-- **Planejamento:** orçamento por categoria, metas com prazo e rendimento dos investimentos.
+- **Planejamento:** orçamento por categoria, metas com prazo e aportes, e rendimento dos investimentos.
 - **Resumo anual:** totais mês a mês e exportação em CSV para planilhas.
+- **No celular:** navegação por barra inferior e instalação na tela inicial como aplicativo.
 - **Importação de extrato:** arquivos OFX ou CSV do banco, lidos só no navegador e sem repetir lançamentos.
 - **Alterações protegidas:** se a sessão expira ou outra aba salva antes, o que você digitou pode ser reenviado sem apagar o que a outra aba gravou.
 - **Privacidade (LGPD):** exportar os próprios dados, excluir a conta e esconder os valores na tela.
